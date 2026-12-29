@@ -11,7 +11,7 @@
     <canvas id="game-canvas"></canvas>
     <div id="hud" aria-live="polite">
       <div class="hud-title">SPACE TETHER</div>
-      <div class="hud-status" id="hud-status">Phase 17 &bull; LEVEL 1 &bull; Initializing...</div>
+      <div class="hud-status" id="hud-status">Phase 18 &bull; LEVEL 1 &bull; Initializing...</div>
       <div id="health-hud">
         <div id="health-bar-track">
           <div id="health-bar-fill"></div>
@@ -42,7 +42,10 @@
         <h2 id="gameover-title">HULL BREACHED</h2>
         <p id="gameover-subtitle">Your spacecraft sustained critical damage.</p>
         <div id="gameover-score">SCORE 0 &bull; BEST 0</div>
-        <button id="restart-btn" type="button">RESTART MISSION (R)</button>
+        <div class="gameover-actions">
+          <button id="continue-btn" class="hidden" type="button">CONTINUE FREE FLIGHT</button>
+          <button id="restart-btn" type="button">RESTART MISSION (R)</button>
+        </div>
       </div>
     </div>
     <div id="tether-controls">

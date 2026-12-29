@@ -98,6 +98,13 @@ export class Game {
     if (this.ui.restartBtn) {
       this.ui.restartBtn.addEventListener("click", () => this.resetMission());
     }
+
+    if (this.ui.continueBtn) {
+      this.ui.continueBtn.addEventListener("click", () => {
+        this.level1.enableFreeFlight();
+        this._syncUi();
+      });
+    }
   }
 
   resetMission() {
@@ -233,7 +240,8 @@ export class Game {
   }
 
   get isMissionEnded() {
-    return this.health.isDead || this.remainingTime <= 0;
+    const level1Success = this.level1.completed && !this.level1.freeFlight;
+    return this.health.isDead || this.remainingTime <= 0 || level1Success;
   }
 
   update(dt) {
@@ -341,17 +349,18 @@ export class Game {
 
     const guideEvent = this.level1.update(dt, {
       activeShip: this.activeShip,
-      primaryTarget: this.connectionShips[0],
       tether: this.tether,
       hasTransferred: this.hasTransferred,
+      energy: this.energy,
+      enemiesDefeated: this.enemiesDefeated,
     });
     if (guideEvent) {
       this.score.addPoints(
         guideEvent.reward,
-        "STAGE STEP",
+        guideEvent.allCompleted ? "LEVEL 1 CLEAR!" : "STAGE STEP",
         this.activeShip.position.x,
         this.activeShip.position.y,
-        "#a78bfa"
+        guideEvent.allCompleted ? "#34d399" : "#a78bfa"
       );
     }
 
@@ -379,9 +388,12 @@ export class Game {
       timerValue,
       scoreValue,
       highScoreValue,
+      gameOverCard,
       gameOverTitle,
       gameOverSubtitle,
       gameOverScore,
+      continueBtn,
+      restartBtn,
       gameOverOverlay,
     } = this.ui;
     const ended = this.isMissionEnded;
@@ -435,11 +447,26 @@ export class Game {
 
     if (gameOverOverlay) {
       gameOverOverlay.classList.toggle("hidden", !ended);
+      const isSuccess = this.level1.completed && !this.level1.freeFlight && !this.health.isDead;
+      if (gameOverCard) {
+        gameOverCard.classList.toggle("success", isSuccess);
+      }
+      if (continueBtn) {
+        continueBtn.classList.toggle("hidden", !isSuccess);
+      }
+      if (restartBtn) {
+        restartBtn.textContent = isSuccess ? "PLAY AGAIN (R)" : "RESTART MISSION (R)";
+      }
+
       if (ended && gameOverTitle && gameOverSubtitle) {
         if (this.health.isDead) {
           gameOverTitle.textContent = "HULL BREACHED";
           gameOverTitle.style.color = "#fb7185";
           gameOverSubtitle.textContent = "Your spacecraft sustained critical damage.";
+        } else if (isSuccess) {
+          gameOverTitle.textContent = "LEVEL 1 COMPLETE!";
+          gameOverTitle.style.color = "#34d399";
+          gameOverSubtitle.textContent = `All Level 1 objectives cleared with ${this._formatTime(this.remainingTime)} remaining!`;
         } else {
           gameOverTitle.textContent = "TIME COMPLETE";
           gameOverTitle.style.color = "#7dd3fc";
@@ -454,9 +481,14 @@ export class Game {
 
     const { guideBanner, guideTitle, guideHint } = this.ui;
     if (guideBanner && guideTitle && guideHint) {
-      const step = this.level1.getCurrentStep();
+      const step = this.level1.getCurrentStep({
+        energy: this.energy,
+        enemiesDefeated: this.enemiesDefeated,
+      });
       guideBanner.classList.toggle("complete", this.level1.completed);
-      guideTitle.textContent = step.title;
+      guideTitle.textContent = step.progressText
+        ? `${step.title} (${step.progressText})`
+        : step.title;
       guideHint.textContent = step.hint;
     }
 

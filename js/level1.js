@@ -1,29 +1,40 @@
 import { distance } from "./utils.js";
 
-const STEPS = [
+const OBJECTIVES = [
   {
     id: "move",
-    title: "STEP 1/4 \u2022 SPACECRAFT MOVEMENT",
+    title: "OBJECTIVE 1/5 \u2022 LAUNCH FLIGHT",
     hint: "Fly with WASD / Arrow keys (or drag on touch screen).",
-    reward: 50,
-  },
-  {
-    id: "approach",
-    title: "STEP 2/4 \u2022 CONNECTION POINTS",
-    hint: "Fly close to SHUTTLE-01 until the amber lock ring appears.",
+    target: 1,
     reward: 50,
   },
   {
     id: "tether",
-    title: "STEP 3/4 \u2022 ATTACH SPACE TETHER",
-    hint: "Press SPACE / E (or tap TETHER) to link the two spacecraft.",
+    title: "OBJECTIVE 2/5 \u2022 ATTACH SPACE TETHER",
+    hint: "Approach SHUTTLE-01 and press SPACE / E (or tap TETHER).",
+    target: 1,
     reward: 100,
   },
   {
     id: "transfer",
-    title: "STEP 4/4 \u2022 MOVE BETWEEN SPACECRAFT",
-    hint: "Press TAB / X (or tap SWITCH) to zip across the tether!",
+    title: "OBJECTIVE 3/5 \u2022 MOVE BETWEEN CRAFT",
+    hint: "Press TAB / X (or tap SWITCH) to zip across the tether.",
+    target: 1,
+    reward: 150,
+  },
+  {
+    id: "energy",
+    title: "OBJECTIVE 4/5 \u2022 GATHER ENERGY",
+    hint: "Collect 30 Energy from glowing green/gold crystals.",
+    target: 30,
     reward: 200,
+  },
+  {
+    id: "combat",
+    title: "OBJECTIVE 5/5 \u2022 TETHER TAKEDOWN",
+    hint: "Swing a tethered craft into an enemy to stun & defeat it!",
+    target: 1,
+    reward: 300,
   },
 ];
 
@@ -31,81 +42,87 @@ export class Level1Guide {
   constructor() {
     this.stepIndex = 0;
     this.completed = false;
-    this.dismissed = false;
+    this.freeFlight = false;
     this.startPos = null;
-    this.movedDistance = 0;
     this.animTime = 0;
   }
 
   reset(startPos) {
     this.stepIndex = 0;
     this.completed = false;
-    this.dismissed = false;
+    this.freeFlight = false;
     this.startPos = startPos ? { x: startPos.x, y: startPos.y } : null;
-    this.movedDistance = 0;
   }
 
-  dismiss() {
-    this.dismissed = true;
+  enableFreeFlight() {
+    this.freeFlight = true;
   }
 
-  getCurrentStep() {
+  getCurrentStep(stats = {}) {
     if (this.completed) {
       return {
         id: "done",
-        title: "LEVEL 1 COMPLETE \u2022 FREE EXPLORATION",
-        hint: "Swing (WASD), Pull/Slack (Q/F), collect Energy, and whip enemies!",
+        title: "LEVEL 1 COMPLETE",
+        hint: "All objectives cleared! Keep exploring or replay anytime.",
+        progressText: "5/5",
       };
     }
-    return STEPS[this.stepIndex];
+
+    const step = OBJECTIVES[this.stepIndex];
+    let progress = 0;
+    if (step.id === "energy") {
+      progress = Math.min(stats.energy || 0, step.target);
+    } else if (step.id === "combat") {
+      progress = Math.min(stats.enemiesDefeated || 0, step.target);
+    }
+
+    return {
+      ...step,
+      progress,
+      progressText: `${progress}/${step.target}`,
+    };
   }
 
-  update(dt, { activeShip, primaryTarget, tether, hasTransferred }) {
+  update(dt, { activeShip, tether, hasTransferred, energy, enemiesDefeated }) {
     this.animTime += dt;
-    if (this.completed || this.dismissed || !activeShip) return null;
+    if (this.completed || !activeShip) return null;
 
     if (!this.startPos) {
       this.startPos = { x: activeShip.position.x, y: activeShip.position.y };
     }
 
-    const step = STEPS[this.stepIndex];
-    let advance = false;
+    const step = OBJECTIVES[this.stepIndex];
+    let done = false;
 
     if (step.id === "move") {
-      this.movedDistance = distance(this.startPos, activeShip.position);
-      if (this.movedDistance >= 75) {
-        advance = true;
-      }
-    } else if (step.id === "approach") {
-      if (tether.connected || (primaryTarget && tether.canAttach(activeShip, primaryTarget))) {
-        advance = true;
-      }
+      done = distance(this.startPos, activeShip.position) >= 75;
     } else if (step.id === "tether") {
-      if (tether.connected) {
-        advance = true;
-      }
+      done = tether.connected;
     } else if (step.id === "transfer") {
-      if (hasTransferred) {
-        advance = true;
-      }
+      done = hasTransferred;
+    } else if (step.id === "energy") {
+      done = energy >= step.target;
+    } else if (step.id === "combat") {
+      done = enemiesDefeated >= step.target;
     }
 
-    if (advance) {
+    if (done) {
       const reward = step.reward;
       this.stepIndex += 1;
-      if (this.stepIndex >= STEPS.length) {
+      const justFinishedAll = this.stepIndex >= OBJECTIVES.length;
+      if (justFinishedAll) {
         this.completed = true;
       }
-      return { completedStep: step, reward };
+      return { completedStep: step, reward, allCompleted: justFinishedAll };
     }
 
     return null;
   }
 
   renderGuideMarkers(ctx, activeShip, primaryTarget) {
-    if (this.completed || this.dismissed || !activeShip || !primaryTarget) return;
-    const step = STEPS[this.stepIndex];
-    if (step.id !== "approach" && step.id !== "tether") return;
+    if (this.completed || !activeShip || !primaryTarget) return;
+    const step = OBJECTIVES[this.stepIndex];
+    if (step.id !== "tether") return;
 
     const pulse = 0.65 + 0.35 * Math.sin(this.animTime * 4.5);
     ctx.save();
@@ -121,7 +138,6 @@ export class Level1Guide {
     );
     ctx.stroke();
 
-    // Subtle directional chevron from activeShip toward primaryTarget if far
     const dx = primaryTarget.position.x - activeShip.position.x;
     const dy = primaryTarget.position.y - activeShip.position.y;
     const dist = Math.hypot(dx, dy);
