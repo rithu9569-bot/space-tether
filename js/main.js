@@ -45,8 +45,11 @@ function updateHud(dt, fps) {
 
   const { cssWidth, cssHeight } = currentViewport;
   const craftLabel = game.activeShip === game.player ? "INTERCEPTOR" : "SHUTTLE";
-  const tetherState = game.tether.connected ? `TETHERED (${Math.round(game.tether.restLength)}m)` : "FREE FLIGHT";
-  hudStatus.textContent = `Phase 7 \u2022 ${craftLabel} \u2022 ${tetherState} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
+  const metrics = game.tether.getMetrics();
+  const tetherState = metrics.connected
+    ? `LEN ${Math.round(metrics.currentLength)}/${Math.round(metrics.maxLength)}m \u2022 TENSION ${Math.round(metrics.tension * 100)}%`
+    : "FREE FLIGHT";
+  hudStatus.textContent = `Phase 8 \u2022 ${craftLabel} \u2022 ${tetherState} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
 }
 
 const loop = new GameLoop({

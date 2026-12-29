@@ -8,6 +8,7 @@ export class Spaceship {
     this.targetAngle = this.angle;
 
     this.radius = 24;
+    this.mass = 1.0;
     this.thrustPower = 1150;
     this.maxSpeed = 390;
     this.drag = 2.6;
@@ -61,34 +62,37 @@ export class Spaceship {
     this.position.y += this.velocity.y * dt;
 
     // Smooth edge-sliding boundary enforcement
-    if (bounds) {
-      const pad = this.radius + 10;
-      const minX = pad;
-      const maxX = Math.max(pad, bounds.width - pad);
-      const minY = pad;
-      const maxY = Math.max(pad, bounds.height - pad);
-
-      if (this.position.x < minX) {
-        this.position.x = minX;
-        if (this.velocity.x < 0) this.velocity.x = 0;
-      } else if (this.position.x > maxX) {
-        this.position.x = maxX;
-        if (this.velocity.x > 0) this.velocity.x = 0;
-      }
-
-      if (this.position.y < minY) {
-        this.position.y = minY;
-        if (this.velocity.y < 0) this.velocity.y = 0;
-      } else if (this.position.y > maxY) {
-        this.position.y = maxY;
-        if (this.velocity.y > 0) this.velocity.y = 0;
-      }
-    }
+    this.clampToBounds(bounds);
 
     // Smooth rotation and thrust animation state
     this.angle = lerpAngle(this.angle, this.targetAngle, clamp(this.turnSpeed * dt, 0, 1));
     const targetThrust = isThrusting ? clamp(moveMag, 0.35, 1) : 0.14;
     this.thrustLevel = lerp(this.thrustLevel, targetThrust, clamp(14 * dt, 0, 1));
+  }
+
+  clampToBounds(bounds) {
+    if (!bounds) return;
+    const pad = this.radius + 10;
+    const minX = pad;
+    const maxX = Math.max(pad, bounds.width - pad);
+    const minY = pad;
+    const maxY = Math.max(pad, bounds.height - pad);
+
+    if (this.position.x < minX) {
+      this.position.x = minX;
+      if (this.velocity.x < 0) this.velocity.x = 0;
+    } else if (this.position.x > maxX) {
+      this.position.x = maxX;
+      if (this.velocity.x > 0) this.velocity.x = 0;
+    }
+
+    if (this.position.y < minY) {
+      this.position.y = minY;
+      if (this.velocity.y < 0) this.velocity.y = 0;
+    } else if (this.position.y > maxY) {
+      this.position.y = maxY;
+      if (this.velocity.y > 0) this.velocity.y = 0;
+    }
   }
 
   render(ctx, isControlled = true) {

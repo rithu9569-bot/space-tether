@@ -8,6 +8,7 @@ export class AllyShip {
     this.targetAngle = 0;
 
     this.radius = 22;
+    this.mass = 1.35;
     this.thrustPower = 980;
     this.drag = 2.4;
     this.ambientDrag = 0.35;
@@ -66,28 +67,31 @@ export class AllyShip {
     const targetThrust = isThrusting ? clamp(moveMag, 0.35, 1) : 0.1;
     this.thrustLevel = lerp(this.thrustLevel, targetThrust, clamp(12 * dt, 0, 1));
 
-    if (bounds) {
-      const pad = this.radius + 12;
-      const minX = pad;
-      const maxX = Math.max(pad, bounds.width - pad);
-      const minY = pad;
-      const maxY = Math.max(pad, bounds.height - pad);
+    this.clampToBounds(bounds, Boolean(input));
+  }
 
-      if (this.position.x < minX) {
-        this.position.x = minX;
-        if (this.velocity.x < 0) this.velocity.x = input ? 0 : Math.abs(this.velocity.x) * 0.7;
-      } else if (this.position.x > maxX) {
-        this.position.x = maxX;
-        if (this.velocity.x > 0) this.velocity.x = input ? 0 : -Math.abs(this.velocity.x) * 0.7;
-      }
+  clampToBounds(bounds, rigid = false) {
+    if (!bounds) return;
+    const pad = this.radius + 12;
+    const minX = pad;
+    const maxX = Math.max(pad, bounds.width - pad);
+    const minY = pad;
+    const maxY = Math.max(pad, bounds.height - pad);
 
-      if (this.position.y < minY) {
-        this.position.y = minY;
-        if (this.velocity.y < 0) this.velocity.y = input ? 0 : Math.abs(this.velocity.y) * 0.7;
-      } else if (this.position.y > maxY) {
-        this.position.y = maxY;
-        if (this.velocity.y > 0) this.velocity.y = input ? 0 : -Math.abs(this.velocity.y) * 0.7;
-      }
+    if (this.position.x < minX) {
+      this.position.x = minX;
+      if (this.velocity.x < 0) this.velocity.x = rigid ? 0 : Math.abs(this.velocity.x) * 0.7;
+    } else if (this.position.x > maxX) {
+      this.position.x = maxX;
+      if (this.velocity.x > 0) this.velocity.x = rigid ? 0 : -Math.abs(this.velocity.x) * 0.7;
+    }
+
+    if (this.position.y < minY) {
+      this.position.y = minY;
+      if (this.velocity.y < 0) this.velocity.y = rigid ? 0 : Math.abs(this.velocity.y) * 0.7;
+    } else if (this.position.y > maxY) {
+      this.position.y = maxY;
+      if (this.velocity.y > 0) this.velocity.y = rigid ? 0 : -Math.abs(this.velocity.y) * 0.7;
     }
   }
 

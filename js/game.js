@@ -128,6 +128,10 @@ export class Game {
       this.otherShip = this.activeShip === this.player ? this.ally : this.player;
     }
 
+    // Re-enforce viewport boundaries after tether position constraints
+    this.player.clampToBounds(bounds);
+    this.ally.clampToBounds(bounds, this.activeShip === this.ally);
+
     this.input.clearFrameState();
     this._syncUi();
   }

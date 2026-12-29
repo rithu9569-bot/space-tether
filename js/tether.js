@@ -9,13 +9,16 @@ export class TetherSystem {
     this.maxAttachRange = 280;
     this.minRestLength = 68;
     this.maxRestLength = 240;
+    this.maxStretchAllowance = 36;
+    this.maxHardLength = 276;
     this.restLength = 135;
     this.minSeparation = 52;
 
-    this.stiffness = 22;
-    this.damping = 6.5;
+    this.stiffness = 24;
+    this.damping = 7.0;
     this.reelSpeed = 120;
 
+    this.currentLength = 0;
     this.tension = 0;
     this.animTime = 0;
 
@@ -39,6 +42,7 @@ export class TetherSystem {
     this.connected = true;
 
     const currentDist = distance(shipA.position, shipB.position);
+    this.currentLength = currentDist;
     this.restLength = clamp(currentDist, 90, 175);
     this.tension = 0;
     this.transferring = false;
@@ -50,6 +54,7 @@ export class TetherSystem {
     this.connected = false;
     this.shipA = null;
     this.shipB = null;
+    this.currentLength = 0;
     this.tension = 0;
     this.transferring = false;
     this.transferProgress = 0;
@@ -81,6 +86,21 @@ export class TetherSystem {
     return true;
   }
 
+  getMaxAllowedLength() {
+    return Math.min(this.restLength + this.maxStretchAllowance, this.maxHardLength);
+  }
+
+  getMetrics() {
+    return {
+      connected: this.connected,
+      currentLength: this.currentLength,
+      restLength: this.restLength,
+      maxLength: this.getMaxAllowedLength(),
+      tension: this.tension,
+      maxAttachRange: this.maxAttachRange,
+    };
+  }
+
   update(dt) {
     this.animTime += dt;
 
@@ -90,7 +110,6 @@ export class TetherSystem {
         this.transferProgress = 1;
         this.transferring = false;
         const arrivedShip = this.transferTo;
-        // Swap tether anchor order so shipA is always the newly piloted craft
         this.shipA = arrivedShip;
         this.shipB = this.transferFrom;
         this.transferFrom = null;
@@ -100,59 +119,90 @@ export class TetherSystem {
     }
 
     if (!this.connected || !this.shipA || !this.shipB) {
+      this.currentLength = 0;
       this.tension = 0;
       return null;
     }
 
-    const ax = this.shipA.position.x;
-    const ay = this.shipA.position.y;
-    const bx = this.shipB.position.x;
-    const by = this.shipB.position.y;
+    const invMassA = 1 / (this.shipA.mass || 1);
+    const invMassB = 1 / (this.shipB.mass || 1);
+    const totalInvMass = invMassA + invMassB;
+    const weightA = invMassA / totalInvMass;
+    const weightB = invMassB / totalInvMass;
 
-    const dx = bx - ax;
-    const dy = by - ay;
-    const dist = Math.hypot(dx, dy) || 0.0001;
-    const nx = dx / dist;
-    const ny = dy / dist;
+    let dx = this.shipB.position.x - this.shipA.position.x;
+    let dy = this.shipB.position.y - this.shipA.position.y;
+    let dist = Math.hypot(dx, dy) || 0.0001;
+    let nx = dx / dist;
+    let ny = dy / dist;
 
     // Relative velocity along the tether axis
     const rvx = this.shipB.velocity.x - this.shipA.velocity.x;
     const rvy = this.shipB.velocity.y - this.shipA.velocity.y;
     const relVelAlong = rvx * nx + rvy * ny;
 
+    const maxAllowed = this.getMaxAllowedLength();
+
     if (dist > this.restLength) {
       const stretch = dist - this.restLength;
 
-      // Centripetal / pendulum swing constraint:
-      // Dampen outward radial velocity so tangential momentum converts smoothly into swinging arcs
+      // Pendulum / swing radial damping
       if (relVelAlong > 0) {
-        const radialCorrection = relVelAlong * clamp(8.5 * dt, 0, 0.85);
-        this.shipB.velocity.x -= nx * radialCorrection * 0.65;
-        this.shipB.velocity.y -= ny * radialCorrection * 0.65;
-        this.shipA.velocity.x += nx * radialCorrection * 0.35;
-        this.shipA.velocity.y += ny * radialCorrection * 0.35;
+        const radialCorrection = relVelAlong * clamp(9.0 * dt, 0, 0.9);
+        this.shipB.velocity.x -= nx * radialCorrection * weightB;
+        this.shipB.velocity.y -= ny * radialCorrection * weightB;
+        this.shipA.velocity.x += nx * radialCorrection * weightA;
+        this.shipA.velocity.y += ny * radialCorrection * weightA;
       }
 
-      // Spring-damper restoring force (handles pulling / reeling smoothly)
+      // Spring-damper restoring force
       const force = stretch * this.stiffness + relVelAlong * this.damping;
-      this.shipB.velocity.x -= nx * force * 0.68 * dt;
-      this.shipB.velocity.y -= ny * force * 0.68 * dt;
+      this.shipB.velocity.x -= nx * force * weightB * dt;
+      this.shipB.velocity.y -= ny * force * weightB * dt;
+      this.shipA.velocity.x += nx * force * weightA * dt;
+      this.shipA.velocity.y += ny * force * weightA * dt;
 
-      this.shipA.velocity.x += nx * force * 0.32 * dt;
-      this.shipA.velocity.y += ny * force * 0.32 * dt;
+      // Hard movement restriction: prevent exceeding maxAllowed tether length
+      if (dist > maxAllowed) {
+        const excess = dist - maxAllowed;
+        this.shipB.position.x -= nx * excess * weightB;
+        this.shipB.position.y -= ny * excess * weightB;
+        this.shipA.position.x += nx * excess * weightA;
+        this.shipA.position.y += ny * excess * weightA;
 
-      this.tension = clamp(stretch / 110, 0, 1);
+        // Strip any remaining outward velocity at the hard limit
+        const postRvx = this.shipB.velocity.x - this.shipA.velocity.x;
+        const postRvy = this.shipB.velocity.y - this.shipA.velocity.y;
+        const postOutward = postRvx * nx + postRvy * ny;
+        if (postOutward > 0) {
+          this.shipB.velocity.x -= nx * postOutward * weightB;
+          this.shipB.velocity.y -= ny * postOutward * weightB;
+          this.shipA.velocity.x += nx * postOutward * weightA;
+          this.shipA.velocity.y += ny * postOutward * weightA;
+        }
+        dist = maxAllowed;
+      }
+
+      this.tension = clamp((dist - this.restLength) / this.maxStretchAllowance, 0, 1);
     } else if (dist < this.minSeparation) {
-      const push = (this.minSeparation - dist) * 20;
-      this.shipB.velocity.x += nx * push * 0.5 * dt;
-      this.shipB.velocity.y += ny * push * 0.5 * dt;
-      this.shipA.velocity.x -= nx * push * 0.5 * dt;
-      this.shipA.velocity.y -= ny * push * 0.5 * dt;
+      // Soft collision / separation constraint so spacecraft don't overlap
+      const overlap = this.minSeparation - dist;
+      this.shipB.position.x += nx * overlap * 0.35 * weightB;
+      this.shipB.position.y += ny * overlap * 0.35 * weightB;
+      this.shipA.position.x -= nx * overlap * 0.35 * weightA;
+      this.shipA.position.y -= ny * overlap * 0.35 * weightA;
+
+      const push = overlap * 20;
+      this.shipB.velocity.x += nx * push * weightB * dt;
+      this.shipB.velocity.y += ny * push * weightB * dt;
+      this.shipA.velocity.x -= nx * push * weightA * dt;
+      this.shipA.velocity.y -= ny * push * weightA * dt;
       this.tension = 0;
     } else {
       this.tension = 0;
     }
 
+    this.currentLength = dist;
     return null;
   }
 
