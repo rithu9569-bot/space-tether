@@ -11,27 +11,30 @@ export class SwitchManager {
     this.switches = [
       {
         id: "ALPHA",
-        x: width * 0.22,
-        y: height * 0.34,
-        radius: 22,
+        role: "GATE",
+        x: width * 0.24,
+        y: height * 0.32,
+        radius: 23,
         activated: false,
-        pulse: 0,
+        charge: 0,
       },
       {
         id: "BETA",
-        x: width * 0.78,
-        y: height * 0.66,
-        radius: 22,
+        role: "POWER",
+        x: width * 0.76,
+        y: height * 0.68,
+        radius: 23,
         activated: false,
-        pulse: 0,
+        charge: 0,
       },
     ];
 
     this.barrier = {
-      x1: width * 0.5,
-      y1: height * 0.22,
-      x2: width * 0.5,
-      y2: height * 0.78,
+      x: width * 0.5,
+      gateTop: height * 0.36,
+      gateBottom: height * 0.64,
+      height,
+      gateOpen: false,
       active: true,
       damage: 22,
     };
@@ -43,16 +46,16 @@ export class SwitchManager {
 
   clampToBounds(width, height) {
     if (this.switches.length >= 2) {
-      this.switches[0].x = clamp(width * 0.22, 48, width - 48);
-      this.switches[0].y = clamp(height * 0.34, 48, height - 48);
-      this.switches[1].x = clamp(width * 0.78, 48, width - 48);
-      this.switches[1].y = clamp(height * 0.66, 48, height - 48);
+      this.switches[0].x = clamp(width * 0.24, 48, width * 0.44);
+      this.switches[0].y = clamp(height * 0.32, 48, height - 48);
+      this.switches[1].x = clamp(width * 0.76, width * 0.56, width - 48);
+      this.switches[1].y = clamp(height * 0.68, 48, height - 48);
     }
     if (this.barrier) {
-      this.barrier.x1 = width * 0.5;
-      this.barrier.y1 = height * 0.22;
-      this.barrier.x2 = width * 0.5;
-      this.barrier.y2 = height * 0.78;
+      this.barrier.x = width * 0.5;
+      this.barrier.gateTop = height * 0.36;
+      this.barrier.gateBottom = height * 0.64;
+      this.barrier.height = height;
     }
   }
 
@@ -69,24 +72,31 @@ export class SwitchManager {
     const newlyActivated = [];
 
     for (const sw of this.switches) {
-      if (sw.activated) {
-        sw.pulse = Math.min(1, sw.pulse + dt * 3);
-        continue;
-      }
+      if (sw.activated) continue;
 
+      let touching = false;
       for (const ship of ships) {
         if (!ship) continue;
         const dist = Math.hypot(ship.position.x - sw.x, ship.position.y - sw.y);
-        if (dist <= ship.radius + sw.radius) {
-          sw.activated = true;
-          sw.pulse = 0.1;
-          newlyActivated.push(sw);
+        if (dist <= ship.radius + sw.radius + 4) {
+          touching = true;
           break;
         }
+      }
+
+      if (touching) {
+        sw.charge = Math.min(1, sw.charge + dt * 2.5);
+        if (sw.charge >= 1) {
+          sw.activated = true;
+          newlyActivated.push(sw);
+        }
+      } else {
+        sw.charge = Math.max(0, sw.charge - dt * 1.4);
       }
     }
 
     if (this.barrier) {
+      this.barrier.gateOpen = Boolean(this.switches[0]?.activated);
       this.barrier.active = !this.allActivated;
     }
 
@@ -96,123 +106,187 @@ export class SwitchManager {
   resolveBarrierCollision(ship) {
     if (!this.barrier || !this.barrier.active || !ship) return null;
 
-    const { x1, y1, x2, y2 } = this.barrier;
-    const vx = x2 - x1;
-    const vy = y2 - y1;
-    const lenSq = vx * vx + vy * vy || 1;
-    const t = clamp(((ship.position.x - x1) * vx + (ship.position.y - y1) * vy) / lenSq, 0, 1);
+    const { x, gateTop, gateBottom, height, gateOpen } = this.barrier;
+    const segments = gateOpen
+      ? [
+          { y1: 0, y2: gateTop },
+          { y1: gateBottom, y2: height },
+        ]
+      : [{ y1: 0, y2: height }];
 
-    const closestX = x1 + t * vx;
-    const closestY = y1 + t * vy;
-    const dx = ship.position.x - closestX;
-    const dy = ship.position.y - closestY;
-    const dist = Math.hypot(dx, dy) || 0.0001;
-    const minDist = ship.radius + 7;
+    for (const seg of segments) {
+      const closestY = clamp(ship.position.y, seg.y1, seg.y2);
+      const dx = ship.position.x - x;
+      const dy = ship.position.y - closestY;
+      const dist = Math.hypot(dx, dy) || 0.0001;
+      const minDist = ship.radius + 7;
 
-    if (dist < minDist) {
-      const nx = dx / dist;
-      const ny = dy / dist;
-      const overlap = minDist - dist;
-      ship.position.x += nx * overlap;
-      ship.position.y += ny * overlap;
-      ship.velocity.x = nx * 240;
-      ship.velocity.y = ny * 240;
+      if (dist < minDist) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const overlap = minDist - dist;
+        ship.position.x += nx * overlap;
+        ship.position.y += ny * overlap;
+        ship.velocity.x = nx * 240;
+        ship.velocity.y = ny * 240;
 
-      return {
-        damage: this.barrier.damage,
-        contactX: closestX,
-        contactY: closestY,
-      };
+        return {
+          damage: this.barrier.damage,
+          contactX: x,
+          contactY: closestY,
+        };
+      }
     }
 
     return null;
   }
 
   render(ctx) {
-    // Render laser barrier between pylons
     if (this.barrier) {
-      const { x1, y1, x2, y2, active } = this.barrier;
-      ctx.save();
-      if (active) {
-        const flicker = 0.7 + 0.3 * Math.sin(this.animTime * 18);
-        ctx.strokeStyle = `rgba(244, 63, 94, ${0.45 * flicker})`;
+      this._renderConduits(ctx);
+      this._renderBarrier(ctx);
+    }
+
+    for (const sw of this.switches) {
+      this._renderSwitch(ctx, sw);
+    }
+  }
+
+  _renderConduits(ctx) {
+    const { x, gateTop, gateBottom } = this.barrier;
+    const gateMidY = (gateTop + gateBottom) * 0.5;
+    const alphaSw = this.switches[0];
+    const betaSw = this.switches[1];
+
+    ctx.save();
+    ctx.setLineDash([5, 7]);
+    ctx.lineWidth = 1.5;
+
+    if (alphaSw) {
+      ctx.strokeStyle = alphaSw.activated
+        ? "rgba(52, 211, 153, 0.45)"
+        : "rgba(251, 191, 36, 0.25)";
+      ctx.beginPath();
+      ctx.moveTo(alphaSw.x, alphaSw.y);
+      ctx.lineTo(x, gateMidY);
+      ctx.stroke();
+    }
+
+    if (betaSw) {
+      ctx.strokeStyle = betaSw.activated
+        ? "rgba(52, 211, 153, 0.45)"
+        : "rgba(244, 63, 94, 0.25)";
+      ctx.beginPath();
+      ctx.moveTo(betaSw.x, betaSw.y);
+      ctx.lineTo(x, gateBottom);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  _renderBarrier(ctx) {
+    const { x, gateTop, gateBottom, height, gateOpen, active } = this.barrier;
+    ctx.save();
+
+    const segments = gateOpen
+      ? [
+          { y1: 0, y2: gateTop },
+          { y1: gateBottom, y2: height },
+        ]
+      : [{ y1: 0, y2: height }];
+
+    if (active) {
+      const flicker = 0.7 + 0.3 * Math.sin(this.animTime * 18);
+      for (const seg of segments) {
+        ctx.strokeStyle = `rgba(244, 63, 94, ${0.42 * flicker})`;
         ctx.lineWidth = 10;
         ctx.shadowColor = "#f43f5e";
         ctx.shadowBlur = 16;
         ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
+        ctx.moveTo(x, seg.y1);
+        ctx.lineTo(x, seg.y2);
         ctx.stroke();
 
         ctx.strokeStyle = "#ffe4e6";
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-      } else {
-        ctx.strokeStyle = "rgba(52, 211, 153, 0.25)";
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([6, 8]);
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-
-      // Pylon endpoints
-      for (const pt of [{ x: x1, y: y1 }, { x: x2, y: y2 }]) {
-        ctx.fillStyle = "#1e293b";
-        ctx.strokeStyle = active ? "#fb7185" : "#34d399";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(x, seg.y1);
+        ctx.lineTo(x, seg.y2);
         ctx.stroke();
       }
-      ctx.restore();
-    }
-
-    // Render Alpha / Beta environment switches
-    for (const sw of this.switches) {
-      const pulse = 0.75 + 0.25 * Math.sin(this.animTime * 4);
-      const color = sw.activated ? "52, 211, 153" : "251, 191, 36";
-      const hexColor = sw.activated ? "#34d399" : "#fbbf24";
-
-      ctx.save();
-      ctx.translate(sw.x, sw.y);
-
-      ctx.strokeStyle = `rgba(${color}, ${0.65 * pulse})`;
-      ctx.fillStyle = `rgba(${color}, ${sw.activated ? 0.22 : 0.1})`;
-      ctx.lineWidth = 2;
+    } else {
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.2)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 8]);
       ctx.beginPath();
-      ctx.arc(0, 0, sw.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Inner rotating ring
-      ctx.rotate(this.animTime * (sw.activated ? 2.2 : 0.9));
-      ctx.strokeStyle = hexColor;
-      ctx.lineWidth = 1.8;
-      ctx.setLineDash([8, 6]);
-      ctx.beginPath();
-      ctx.arc(0, 0, sw.radius * 0.65, 0, Math.PI * 2);
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
       ctx.stroke();
       ctx.setLineDash([]);
-
-      ctx.restore();
-
-      ctx.save();
-      ctx.fillStyle = hexColor;
-      ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(
-        sw.activated ? `${sw.id} ONLINE` : `SWITCH ${sw.id}`,
-        sw.x,
-        sw.y + sw.radius + 14
-      );
-      ctx.restore();
     }
+
+    // Gate pylons
+    for (const py of [gateTop, gateBottom]) {
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = gateOpen ? "#34d399" : "#fb7185";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, py, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  _renderSwitch(ctx, sw) {
+    const pulse = 0.75 + 0.25 * Math.sin(this.animTime * 4);
+    const color = sw.activated ? "52, 211, 153" : "251, 191, 36";
+    const hexColor = sw.activated ? "#34d399" : "#fbbf24";
+
+    ctx.save();
+    ctx.translate(sw.x, sw.y);
+
+    ctx.strokeStyle = `rgba(${color}, ${0.65 * pulse})`;
+    ctx.fillStyle = `rgba(${color}, ${sw.activated ? 0.22 : 0.1})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, sw.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Charge progress arc when activating
+    if (!sw.activated && sw.charge > 0) {
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, sw.radius + 5, -Math.PI * 0.5, -Math.PI * 0.5 + sw.charge * Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Inner rotating ring
+    ctx.rotate(this.animTime * (sw.activated ? 2.2 : 0.9));
+    ctx.strokeStyle = hexColor;
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, sw.radius * 0.65, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = hexColor;
+    ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    const label = sw.activated
+      ? `${sw.id} ACTIVE`
+      : sw.role === "GATE"
+        ? `SWITCH ${sw.id} (OPEN GATE)`
+        : `SWITCH ${sw.id} (SHUTDOWN)`;
+    ctx.fillText(label, sw.x, sw.y + sw.radius + 15);
+    ctx.restore();
   }
 }

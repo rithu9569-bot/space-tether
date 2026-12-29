@@ -1,8 +1,8 @@
 const OBJECTIVES = [
   {
     id: "switches",
-    title: "OBJECTIVE 1/3 \u2022 DISABLE LASER BARRIER",
-    hint: "Fly or swing a tethered craft through SWITCH ALPHA & BETA.",
+    title: "OBJECTIVE 1/3 \u2022 UNLOCK & DISABLE BARRIER",
+    hint: "Charge SWITCH ALPHA to open the gate, then activate BETA on the East side.",
     target: 2,
     reward: 250,
   },
