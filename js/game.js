@@ -4,6 +4,7 @@ import { CollectibleManager } from "./collectibles.js";
 import { EnemyManager } from "./enemies.js";
 import { HazardManager } from "./hazards.js";
 import { HealthSystem } from "./health.js";
+import { ScoreSystem } from "./score.js";
 import { Spaceship } from "./spaceship.js";
 import { TetherSystem } from "./tether.js";
 import { distance } from "./utils.js";
@@ -30,11 +31,13 @@ export class Game {
     this.enemies = new EnemyManager();
     this.collectibles = new CollectibleManager();
     this.health = new HealthSystem(100);
+    this.score = new ScoreSystem();
 
     this.activeShip = this.player;
     this.tetheredShip = null;
     this.enemiesDefeated = 0;
     this.energy = 0;
+    this.elapsed = 0;
 
     this.width = 0;
     this.height = 0;
@@ -126,6 +129,8 @@ export class Game {
     );
     this.enemiesDefeated = 0;
     this.energy = 0;
+    this.elapsed = 0;
+    this.score.reset();
     this._syncUi();
   }
 
@@ -145,6 +150,7 @@ export class Game {
       } else if (!this.tether.connected && this.tether.canAttach(this.activeShip, tappedShip)) {
         if (this.tether.attach(this.activeShip, tappedShip)) {
           this.tetheredShip = tappedShip;
+          this.score.onTetherAttached(tappedShip, this.elapsed);
           this._syncUi();
         }
       }
@@ -175,6 +181,7 @@ export class Game {
     const target = this._getNearestCandidate();
     if (target && this.tether.attach(this.activeShip, target)) {
       this.tetheredShip = target;
+      this.score.onTetherAttached(target, this.elapsed);
     }
   }
 
@@ -218,10 +225,12 @@ export class Game {
 
   update(dt) {
     const bounds = { width: this.width, height: this.height };
+    this.elapsed += dt;
 
     if (this.health.isDead) {
       this.background.update(dt * 0.3);
       this.health.update(dt);
+      this.score.update(dt);
       if (this.input.consumeJustPressed("KeyR") || this.input.consumeJustPressed("Enter")) {
         this.resetMission();
       }
@@ -271,9 +280,11 @@ export class Game {
     }
 
     // Check collisions between active (and tethered) spacecraft and hazards
+    let tookDamage = false;
     const collision = this.hazards.resolveShipCollision(this.activeShip);
     if (collision) {
-      this.health.takeDamage(collision.damage, collision.contactX, collision.contactY);
+      const dmgRes = this.health.takeDamage(collision.damage, collision.contactX, collision.contactY);
+      if (dmgRes.applied) tookDamage = true;
     }
 
     if (this.tether.connected && this.tetheredShip) {
@@ -285,13 +296,17 @@ export class Game {
       this.tether.connected ? this.tetheredShip : null
     );
     if (enemyResult.playerHit) {
-      this.health.takeDamage(
+      const dmgRes = this.health.takeDamage(
         enemyResult.playerHit.damage,
         enemyResult.playerHit.contactX,
         enemyResult.playerHit.contactY
       );
+      if (dmgRes.applied) tookDamage = true;
     }
-    this.enemiesDefeated += enemyResult.defeatedCount;
+    if (enemyResult.defeatedCount > 0) {
+      this.enemiesDefeated += enemyResult.defeatedCount;
+      this.score.onEnemyDefeated(enemyResult.defeatedCount, this.activeShip);
+    }
 
     for (const ship of this.allShips) {
       ship.clampToBounds(bounds, ship === this.activeShip);
@@ -303,7 +318,10 @@ export class Game {
     const gainedEnergy = this.collectibles.update(dt, bounds, collectors);
     if (gainedEnergy > 0) {
       this.energy += gainedEnergy;
+      this.score.onResourceCollected(gainedEnergy, this.activeShip);
     }
+
+    this.score.update(dt, this.activeShip, this.hazards.hazards, tookDamage);
 
     this.input.clearFrameState();
     this._syncUi();
@@ -316,6 +334,10 @@ export class Game {
       healthBarFill,
       healthLabel,
       resourceLabel,
+      objectiveHud,
+      scoreValue,
+      highScoreValue,
+      gameOverScore,
       gameOverOverlay,
     } = this.ui;
     if (tetherActions) {
@@ -331,6 +353,21 @@ export class Game {
 
     if (resourceLabel) {
       resourceLabel.textContent = `ENERGY ${this.energy}`;
+    }
+
+    if (objectiveHud) {
+      const obj = this.score.getCurrentObjective();
+      objectiveHud.textContent = `OBJ: ${obj.title} (${obj.progress}/${obj.target}) \u2022 +${obj.reward}`;
+    }
+
+    if (scoreValue) {
+      scoreValue.textContent = `SCORE ${this.score.score}`;
+    }
+    if (highScoreValue) {
+      highScoreValue.textContent = `BEST ${this.score.highScore}`;
+    }
+    if (gameOverScore) {
+      gameOverScore.textContent = `SCORE ${this.score.score} \u2022 BEST ${this.score.highScore}`;
     }
 
     if (gameOverOverlay) {
@@ -382,6 +419,7 @@ export class Game {
     }
 
     this.player.render(ctx, this.activeShip === this.player);
+    this.score.render(ctx);
     this.health.renderOverlay(ctx, this.width, this.height, this.activeShip);
     this._renderTouchJoystick(ctx);
   }
