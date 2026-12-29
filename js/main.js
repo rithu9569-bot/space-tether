@@ -6,11 +6,17 @@ import { Renderer } from "./renderer.js";
 const container = document.getElementById("game-container");
 const canvas = document.getElementById("game-canvas");
 const hudStatus = document.getElementById("hud-status");
-const tetherBtn = document.getElementById("tether-btn");
+const ui = {
+  tetherBtn: document.getElementById("tether-btn"),
+  tetherActions: document.getElementById("tether-actions"),
+  reelInBtn: document.getElementById("reel-in-btn"),
+  reelOutBtn: document.getElementById("reel-out-btn"),
+  transferBtn: document.getElementById("transfer-btn"),
+};
 
 const renderer = new Renderer(canvas, container);
 const input = new InputHandler(canvas, renderer);
-const game = new Game(renderer, input, tetherBtn);
+const game = new Game(renderer, input, ui);
 
 let currentViewport = renderer.resize();
 game.resize(currentViewport);
@@ -37,9 +43,10 @@ function updateHud(dt, fps) {
   if (hudTimer < 0.25) return;
   hudTimer = 0;
 
-  const { cssWidth, cssHeight, dpr, scale } = currentViewport;
-  const tetherState = game.tether.connected ? "TETHERED" : "FREE FLIGHT";
-  hudStatus.textContent = `Phase 6 \u2022 ${tetherState} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
+  const { cssWidth, cssHeight } = currentViewport;
+  const craftLabel = game.activeShip === game.player ? "INTERCEPTOR" : "SHUTTLE";
+  const tetherState = game.tether.connected ? `TETHERED (${Math.round(game.tether.restLength)}m)` : "FREE FLIGHT";
+  hudStatus.textContent = `Phase 7 \u2022 ${craftLabel} \u2022 ${tetherState} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
 }
 
 const loop = new GameLoop({

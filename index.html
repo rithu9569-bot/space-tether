@@ -11,9 +11,16 @@
     <canvas id="game-canvas"></canvas>
     <div id="hud" aria-live="polite">
       <div class="hud-title">SPACE TETHER</div>
-      <div class="hud-status" id="hud-status">Phase 6 &bull; Initializing...</div>
+      <div class="hud-status" id="hud-status">Phase 7 &bull; Initializing...</div>
     </div>
-    <button id="tether-btn" type="button" disabled>APPROACH CRAFT TO TETHER</button>
+    <div id="tether-controls">
+      <div id="tether-actions" class="hidden">
+        <button id="reel-in-btn" class="tether-sub-btn" type="button">PULL (Q)</button>
+        <button id="reel-out-btn" class="tether-sub-btn" type="button">SLACK (F)</button>
+        <button id="transfer-btn" class="tether-sub-btn" type="button">SWITCH (TAB)</button>
+      </div>
+      <button id="tether-btn" type="button" disabled>APPROACH CRAFT TO TETHER</button>
+    </div>
   </div>
   <script type="module" src="js/main.js"></script>
 </body>

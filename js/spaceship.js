@@ -91,11 +91,21 @@ export class Spaceship {
     this.thrustLevel = lerp(this.thrustLevel, targetThrust, clamp(14 * dt, 0, 1));
   }
 
-  render(ctx) {
+  render(ctx, isControlled = true) {
     const hoverOffset = Math.sin(this.animTime * 3.2) * 1.5;
 
     ctx.save();
     ctx.translate(this.position.x, this.position.y + hoverOffset);
+
+    if (isControlled) {
+      const pulse = 0.5 + 0.3 * Math.sin(this.animTime * 4);
+      ctx.strokeStyle = `rgba(125, 211, 252, ${pulse * 0.45})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 9, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     ctx.rotate(this.angle);
 
     this._renderThruster(ctx);

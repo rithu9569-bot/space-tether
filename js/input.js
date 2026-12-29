@@ -10,6 +10,7 @@ const MOVEMENT_KEYS = new Set([
   "ArrowLeft",
   "ArrowRight",
   "Space",
+  "Tab",
 ]);
 
 const JOYSTICK_DEADZONE = 8;

@@ -1,14 +1,20 @@
-import { clamp, lerpAngle, vec2 } from "./utils.js";
+import { clamp, lerp, lerpAngle, vec2 } from "./utils.js";
 
 export class AllyShip {
   constructor(x = 0, y = 0) {
     this.position = vec2(x, y);
     this.velocity = vec2(18, -12);
     this.angle = 0;
+    this.targetAngle = 0;
 
     this.radius = 22;
-    this.drag = 1.6;
-    this.maxSpeed = 420;
+    this.thrustPower = 980;
+    this.drag = 2.4;
+    this.ambientDrag = 0.35;
+    this.maxSpeed = 380;
+    this.turnSpeed = 10;
+
+    this.thrustLevel = 0;
     this.animTime = 0;
   }
 
@@ -17,20 +23,26 @@ export class AllyShip {
     this.position.y = y;
   }
 
-  update(dt, bounds, isTethered) {
+  update(dt, input, bounds, isTethered = false) {
     this.animTime += dt;
 
-    // Gentle orbital drift when untethered; damped inertial motion when tethered
-    const activeDrag = isTethered ? this.drag : 0.35;
-    const dragFactor = Math.exp(-activeDrag * dt);
-    this.velocity.x *= dragFactor;
-    this.velocity.y *= dragFactor;
+    const move = input ? input.getMovementVector(this.position) : { x: 0, y: 0, active: false };
+    const moveMag = Math.hypot(move.x, move.y);
+    const isThrusting = move.active && moveMag > 0.01;
 
-    if (!isTethered) {
-      // Subtle ambient drift so the craft feels alive in space
+    if (isThrusting) {
+      this.velocity.x += move.x * this.thrustPower * dt;
+      this.velocity.y += move.y * this.thrustPower * dt;
+      this.targetAngle = Math.atan2(move.y, move.x);
+    } else if (!input && !isTethered) {
       this.velocity.x += Math.cos(this.animTime * 0.6) * 8 * dt;
       this.velocity.y += Math.sin(this.animTime * 0.45) * 8 * dt;
     }
+
+    const activeDrag = input || isTethered ? this.drag : this.ambientDrag;
+    const dragFactor = Math.exp(-activeDrag * dt);
+    this.velocity.x *= dragFactor;
+    this.velocity.y *= dragFactor;
 
     const speed = Math.hypot(this.velocity.x, this.velocity.y);
     if (speed > this.maxSpeed) {
@@ -42,15 +54,20 @@ export class AllyShip {
     this.position.x += this.velocity.x * dt;
     this.position.y += this.velocity.y * dt;
 
-    if (speed > 8) {
-      const targetAngle = Math.atan2(this.velocity.y, this.velocity.x);
-      this.angle = lerpAngle(this.angle, targetAngle, clamp(5 * dt, 0, 1));
-    } else {
+    if (isThrusting) {
+      this.angle = lerpAngle(this.angle, this.targetAngle, clamp(this.turnSpeed * dt, 0, 1));
+    } else if (speed > 10) {
+      const velAngle = Math.atan2(this.velocity.y, this.velocity.x);
+      this.angle = lerpAngle(this.angle, velAngle, clamp(5 * dt, 0, 1));
+    } else if (!input) {
       this.angle += 0.15 * dt;
     }
 
+    const targetThrust = isThrusting ? clamp(moveMag, 0.35, 1) : 0.1;
+    this.thrustLevel = lerp(this.thrustLevel, targetThrust, clamp(12 * dt, 0, 1));
+
     if (bounds) {
-      const pad = this.radius + 14;
+      const pad = this.radius + 12;
       const minX = pad;
       const maxX = Math.max(pad, bounds.width - pad);
       const minY = pad;
@@ -58,35 +75,40 @@ export class AllyShip {
 
       if (this.position.x < minX) {
         this.position.x = minX;
-        this.velocity.x = Math.abs(this.velocity.x) * 0.7;
+        if (this.velocity.x < 0) this.velocity.x = input ? 0 : Math.abs(this.velocity.x) * 0.7;
       } else if (this.position.x > maxX) {
         this.position.x = maxX;
-        this.velocity.x = -Math.abs(this.velocity.x) * 0.7;
+        if (this.velocity.x > 0) this.velocity.x = input ? 0 : -Math.abs(this.velocity.x) * 0.7;
       }
 
       if (this.position.y < minY) {
         this.position.y = minY;
-        this.velocity.y = Math.abs(this.velocity.y) * 0.7;
+        if (this.velocity.y < 0) this.velocity.y = input ? 0 : Math.abs(this.velocity.y) * 0.7;
       } else if (this.position.y > maxY) {
         this.position.y = maxY;
-        this.velocity.y = -Math.abs(this.velocity.y) * 0.7;
+        if (this.velocity.y > 0) this.velocity.y = input ? 0 : -Math.abs(this.velocity.y) * 0.7;
       }
     }
   }
 
-  render(ctx, inRange, isTethered) {
+  render(ctx, inRange, isTethered, isControlled = false) {
     ctx.save();
     ctx.translate(this.position.x, this.position.y);
 
-    // Proximity or tethered lock ring
-    if (isTethered || inRange) {
+    // Active pilot or tether/range lock ring
+    if (isControlled || isTethered || inRange) {
       const pulse = 0.65 + 0.35 * Math.sin(this.animTime * 5);
       ctx.save();
-      ctx.strokeStyle = isTethered
-        ? `rgba(56, 189, 248, ${0.75 * pulse})`
-        : `rgba(251, 191, 36, ${0.7 * pulse})`;
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([6, 5]);
+      if (isControlled) {
+        ctx.strokeStyle = `rgba(125, 211, 252, ${0.8 * pulse})`;
+        ctx.lineWidth = 2;
+      } else {
+        ctx.strokeStyle = isTethered
+          ? `rgba(56, 189, 248, ${0.75 * pulse})`
+          : `rgba(251, 191, 36, ${0.7 * pulse})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 5]);
+      }
       ctx.beginPath();
       ctx.arc(0, 0, this.radius + 11, this.animTime * 0.8, this.animTime * 0.8 + Math.PI * 2);
       ctx.stroke();
@@ -95,11 +117,17 @@ export class AllyShip {
 
     ctx.rotate(this.angle);
 
-    // Subtle ion glow at rear
-    const glowAlpha = 0.35 + 0.2 * Math.sin(this.animTime * 6);
-    ctx.fillStyle = `rgba(251, 191, 36, ${glowAlpha})`;
+    // Ion exhaust glow scales with thrust when piloted
+    const flameLen = 8 + 18 * this.thrustLevel;
+    const exhaustGrad = ctx.createLinearGradient(-14, 0, -14 - flameLen, 0);
+    exhaustGrad.addColorStop(0, "rgba(251, 191, 36, 0.9)");
+    exhaustGrad.addColorStop(1, "rgba(251, 191, 36, 0)");
+    ctx.fillStyle = exhaustGrad;
     ctx.beginPath();
-    ctx.arc(-15, 0, 5, 0, Math.PI * 2);
+    ctx.moveTo(-13, -4.5);
+    ctx.lineTo(-14 - flameLen, 0);
+    ctx.lineTo(-13, 4.5);
+    ctx.closePath();
     ctx.fill();
 
     // Hull / cargo pod wings
