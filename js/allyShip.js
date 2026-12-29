@@ -1,14 +1,19 @@
 import { clamp, lerp, lerpAngle, vec2 } from "./utils.js";
 
 export class AllyShip {
-  constructor(x = 0, y = 0) {
+  constructor(x = 0, y = 0, options = {}) {
     this.position = vec2(x, y);
-    this.velocity = vec2(18, -12);
-    this.angle = 0;
-    this.targetAngle = 0;
+    this.velocity = vec2(options.vx ?? 14, options.vy ?? -10);
+    this.angle = options.angle ?? 0;
+    this.targetAngle = this.angle;
 
-    this.radius = 22;
-    this.mass = 1.35;
+    this.id = options.id ?? "SHUTTLE";
+    this.label = options.label ?? this.id;
+    this.accentColor = options.accentColor ?? "#fbbf24";
+    this.glowRgb = options.glowRgb ?? "251, 191, 36";
+
+    this.radius = options.radius ?? 22;
+    this.mass = options.mass ?? 1.35;
     this.thrustPower = 980;
     this.drag = 2.4;
     this.ambientDrag = 0.35;
@@ -95,7 +100,7 @@ export class AllyShip {
     }
   }
 
-  render(ctx, inRange, isTethered, isControlled = false) {
+  render(ctx, inRange, isTethered, isControlled = false, isHighlighted = false) {
     ctx.save();
     ctx.translate(this.position.x, this.position.y);
 
@@ -109,8 +114,8 @@ export class AllyShip {
       } else {
         ctx.strokeStyle = isTethered
           ? `rgba(56, 189, 248, ${0.75 * pulse})`
-          : `rgba(251, 191, 36, ${0.7 * pulse})`;
-        ctx.lineWidth = 1.6;
+          : `rgba(${this.glowRgb}, ${(isHighlighted ? 0.85 : 0.45) * pulse})`;
+        ctx.lineWidth = isHighlighted || isTethered ? 1.8 : 1.2;
         ctx.setLineDash([6, 5]);
       }
       ctx.beginPath();
@@ -124,8 +129,8 @@ export class AllyShip {
     // Ion exhaust glow scales with thrust when piloted
     const flameLen = 8 + 18 * this.thrustLevel;
     const exhaustGrad = ctx.createLinearGradient(-14, 0, -14 - flameLen, 0);
-    exhaustGrad.addColorStop(0, "rgba(251, 191, 36, 0.9)");
-    exhaustGrad.addColorStop(1, "rgba(251, 191, 36, 0)");
+    exhaustGrad.addColorStop(0, `rgba(${this.glowRgb}, 0.9)`);
+    exhaustGrad.addColorStop(1, `rgba(${this.glowRgb}, 0)`);
     ctx.fillStyle = exhaustGrad;
     ctx.beginPath();
     ctx.moveTo(-13, -4.5);
@@ -157,8 +162,8 @@ export class AllyShip {
     ctx.fill();
     ctx.stroke();
 
-    // Amber accent stripes
-    ctx.strokeStyle = "#fbbf24";
+    // Accent stripes
+    ctx.strokeStyle = this.accentColor;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(-6, -11);
@@ -169,9 +174,9 @@ export class AllyShip {
 
     // Cockpit / sensor dome
     const domeGrad = ctx.createLinearGradient(0, -4, 12, 4);
-    domeGrad.addColorStop(0, "#d97706");
-    domeGrad.addColorStop(0.5, "#fde68a");
-    domeGrad.addColorStop(1, "#b45309");
+    domeGrad.addColorStop(0, this.accentColor);
+    domeGrad.addColorStop(0.5, "#f8fafc");
+    domeGrad.addColorStop(1, "#334155");
 
     ctx.fillStyle = domeGrad;
     ctx.beginPath();
@@ -179,11 +184,19 @@ export class AllyShip {
     ctx.fill();
 
     // Tether docking port indicator
-    ctx.fillStyle = isTethered ? "#38bdf8" : "#fbbf24";
+    ctx.fillStyle = isTethered ? "#38bdf8" : this.accentColor;
     ctx.beginPath();
     ctx.arc(-4, 0, 2.8, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.restore();
+
+    // Subtle craft callsign label
+    ctx.save();
+    ctx.fillStyle = isTethered ? "#7dd3fc" : isHighlighted ? "#fde68a" : "rgba(148, 163, 184, 0.7)";
+    ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(this.label, this.position.x, this.position.y + this.radius + 22);
     ctx.restore();
   }
 }

@@ -7,6 +7,8 @@ export class Spaceship {
     this.angle = -Math.PI * 0.5; // Facing up
     this.targetAngle = this.angle;
 
+    this.id = "INTERCEPTOR";
+    this.label = "INTERCEPTOR";
     this.radius = 24;
     this.mass = 1.0;
     this.thrustPower = 1150;

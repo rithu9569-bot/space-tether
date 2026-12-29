@@ -2,7 +2,14 @@ import { AllyShip } from "./allyShip.js";
 import { SpaceBackground } from "./background.js";
 import { Spaceship } from "./spaceship.js";
 import { TetherSystem } from "./tether.js";
-import { clamp } from "./utils.js";
+import { clamp, distance } from "./utils.js";
+
+const CONNECTION_POINT_SPECS = [
+  { id: "SHUTTLE-01", nx: 0.64, ny: 0.38, accentColor: "#fbbf24", glowRgb: "251, 191, 36", vx: 14, vy: -10 },
+  { id: "RELAY-02", nx: 0.24, ny: 0.28, accentColor: "#34d399", glowRgb: "52, 211, 153", vx: -12, vy: 12 },
+  { id: "CARGO-03", nx: 0.78, ny: 0.72, accentColor: "#f472b6", glowRgb: "244, 114, 182", vx: -15, vy: -9 },
+  { id: "PROBE-04", nx: 0.26, ny: 0.74, accentColor: "#a78bfa", glowRgb: "167, 139, 250", vx: 12, vy: 11 },
+];
 
 export class Game {
   constructor(renderer, input, ui = {}) {
@@ -12,11 +19,12 @@ export class Game {
 
     this.background = new SpaceBackground();
     this.player = new Spaceship(0, 0);
-    this.ally = new AllyShip(0, 0);
+    this.connectionShips = CONNECTION_POINT_SPECS.map((spec) => new AllyShip(0, 0, spec));
+    this.allShips = [this.player, ...this.connectionShips];
     this.tether = new TetherSystem();
 
     this.activeShip = this.player;
-    this.otherShip = this.ally;
+    this.tetheredShip = null;
 
     this.width = 0;
     this.height = 0;
@@ -24,6 +32,7 @@ export class Game {
     this._reelHold = 0;
 
     this._bindUi();
+    this._bindCanvasTap();
   }
 
   _bindUi() {
@@ -31,7 +40,7 @@ export class Game {
 
     if (tetherBtn) {
       tetherBtn.addEventListener("click", () => {
-        this.tether.toggle(this.activeShip, this.otherShip);
+        this._toggleTether();
         this._syncUi();
       });
     }
@@ -62,8 +71,59 @@ export class Game {
 
     if (transferBtn) {
       transferBtn.addEventListener("click", () => {
-        this.tether.startTransfer(this.activeShip, this.otherShip);
+        if (this.tether.connected && this.tetheredShip) {
+          this.tether.startTransfer(this.activeShip, this.tetheredShip);
+        }
       });
+    }
+  }
+
+  _bindCanvasTap() {
+    const canvas = this.renderer.canvas;
+    canvas.addEventListener("pointerdown", (e) => {
+      const world = this.renderer.screenToWorld(e.clientX, e.clientY);
+      const tappedShip = this.allShips.find(
+        (ship) => ship !== this.activeShip && distance(world, ship.position) <= ship.radius + 18
+      );
+      if (!tappedShip) return;
+
+      if (this.tether.connected && this.tetheredShip === tappedShip) {
+        this.tether.detach();
+        this.tetheredShip = null;
+        this._syncUi();
+      } else if (!this.tether.connected && this.tether.canAttach(this.activeShip, tappedShip)) {
+        if (this.tether.attach(this.activeShip, tappedShip)) {
+          this.tetheredShip = tappedShip;
+          this._syncUi();
+        }
+      }
+    });
+  }
+
+  _getNearestCandidate() {
+    let bestShip = null;
+    let bestDist = Infinity;
+
+    for (const ship of this.allShips) {
+      if (ship === this.activeShip) continue;
+      const d = distance(this.activeShip.position, ship.position);
+      if (d <= this.tether.maxAttachRange && d < bestDist) {
+        bestDist = d;
+        bestShip = ship;
+      }
+    }
+    return bestShip;
+  }
+
+  _toggleTether() {
+    if (this.tether.connected) {
+      this.tether.detach();
+      this.tetheredShip = null;
+      return;
+    }
+    const target = this._getNearestCandidate();
+    if (target && this.tether.attach(this.activeShip, target)) {
+      this.tetheredShip = target;
     }
   }
 
@@ -73,19 +133,17 @@ export class Game {
     this.background.resize(this.width, this.height);
 
     if (!this._initialized) {
-      this.player.setPosition(this.width * 0.42, this.height * 0.58);
-      this.ally.setPosition(this.width * 0.62, this.height * 0.42);
+      this.player.setPosition(this.width * 0.46, this.height * 0.54);
+      this.connectionShips.forEach((ship, index) => {
+        const spec = CONNECTION_POINT_SPECS[index];
+        ship.setPosition(this.width * spec.nx, this.height * spec.ny);
+      });
       this._initialized = true;
     } else {
-      const pad = this.player.radius + 10;
-      this.player.setPosition(
-        clamp(this.player.position.x, pad, Math.max(pad, this.width - pad)),
-        clamp(this.player.position.y, pad, Math.max(pad, this.height - pad))
-      );
-      this.ally.setPosition(
-        clamp(this.ally.position.x, pad, Math.max(pad, this.width - pad)),
-        clamp(this.ally.position.y, pad, Math.max(pad, this.height - pad))
-      );
+      const bounds = { width: this.width, height: this.height };
+      for (const ship of this.allShips) {
+        ship.clampToBounds(bounds, ship === this.activeShip);
+      }
     }
   }
 
@@ -93,17 +151,17 @@ export class Game {
     const bounds = { width: this.width, height: this.height };
 
     if (this.input.consumeJustPressed("Space") || this.input.consumeJustPressed("KeyE")) {
-      this.tether.toggle(this.activeShip, this.otherShip);
+      this._toggleTether();
     }
 
     if (
       this.tether.connected &&
+      this.tetheredShip &&
       (this.input.consumeJustPressed("Tab") || this.input.consumeJustPressed("KeyX"))
     ) {
-      this.tether.startTransfer(this.activeShip, this.otherShip);
+      this.tether.startTransfer(this.activeShip, this.tetheredShip);
     }
 
-    // Reel in (pull closer) or reel out (slack)
     let reelDir = this._reelHold;
     if (this.input.isPressed("KeyQ")) reelDir = -1;
     else if (this.input.isPressed("KeyF")) reelDir = 1;
@@ -115,22 +173,23 @@ export class Game {
 
     const activeInput = this.tether.transferring ? null : this.input;
     this.player.update(dt, this.activeShip === this.player ? activeInput : null, bounds);
-    this.ally.update(
-      dt,
-      this.activeShip === this.ally ? activeInput : null,
-      bounds,
-      this.tether.connected
-    );
+
+    for (const ship of this.connectionShips) {
+      const isControlled = this.activeShip === ship;
+      const isTethered = this.tether.connected && (this.tetheredShip === ship || isControlled);
+      ship.update(dt, isControlled ? activeInput : null, bounds, isTethered);
+    }
 
     const tetherEvent = this.tether.update(dt);
     if (tetherEvent && tetherEvent.transferredTo) {
+      const previousActive = this.activeShip;
       this.activeShip = tetherEvent.transferredTo;
-      this.otherShip = this.activeShip === this.player ? this.ally : this.player;
+      this.tetheredShip = previousActive;
     }
 
-    // Re-enforce viewport boundaries after tether position constraints
-    this.player.clampToBounds(bounds);
-    this.ally.clampToBounds(bounds, this.activeShip === this.ally);
+    for (const ship of this.allShips) {
+      ship.clampToBounds(bounds, ship === this.activeShip);
+    }
 
     this.input.clearFrameState();
     this._syncUi();
@@ -143,30 +202,41 @@ export class Game {
     }
 
     if (!tetherBtn) return;
-    if (this.tether.connected) {
+    if (this.tether.connected && this.tetheredShip) {
       tetherBtn.disabled = false;
       tetherBtn.className = "connected";
-      tetherBtn.textContent = "TETHERED \u2022 SPACE TO DETACH";
-    } else if (this.tether.canAttach(this.activeShip, this.otherShip)) {
-      tetherBtn.disabled = false;
-      tetherBtn.className = "ready";
-      tetherBtn.textContent = "TAP / SPACE TO TETHER";
+      tetherBtn.textContent = `DETACH ${this.tetheredShip.label} (SPACE)`;
     } else {
-      tetherBtn.disabled = true;
-      tetherBtn.className = "";
-      tetherBtn.textContent = "APPROACH CRAFT TO TETHER";
+      const candidate = this._getNearestCandidate();
+      if (candidate) {
+        tetherBtn.disabled = false;
+        tetherBtn.className = "ready";
+        tetherBtn.textContent = `TETHER ${candidate.label} (SPACE)`;
+      } else {
+        tetherBtn.disabled = true;
+        tetherBtn.className = "";
+        tetherBtn.textContent = "APPROACH CRAFT TO TETHER";
+      }
     }
   }
 
   render() {
     const { renderer } = this;
     const ctx = renderer.ctx;
-    const inRange = this.tether.canAttach(this.activeShip, this.otherShip);
+    const nearestCandidate = this.tether.connected ? null : this._getNearestCandidate();
 
     renderer.beginFrame("#020308");
     this.background.render(ctx);
-    this.tether.render(ctx, this.activeShip, this.otherShip);
-    this.ally.render(ctx, inRange, this.tether.connected, this.activeShip === this.ally);
+    this.tether.render(ctx, this.activeShip, nearestCandidate);
+
+    for (const ship of this.connectionShips) {
+      const isControlled = this.activeShip === ship;
+      const isTethered = this.tether.connected && (this.tetheredShip === ship || isControlled);
+      const inRange = !this.tether.connected && this.tether.canAttach(this.activeShip, ship);
+      const isHighlighted = ship === nearestCandidate;
+      ship.render(ctx, inRange, isTethered, isControlled, isHighlighted);
+    }
+
     this.player.render(ctx, this.activeShip === this.player);
     this._renderTouchJoystick(ctx);
   }
