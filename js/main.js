@@ -25,6 +25,10 @@ const ui = {
   scoreValue: document.getElementById("score-value"),
   highScoreValue: document.getElementById("highscore-value"),
   levelBtn: document.getElementById("level-btn"),
+  menuOverlay: document.getElementById("menu-overlay"),
+  menuProgression: document.getElementById("menu-progression"),
+  playL1Btn: document.getElementById("play-l1-btn"),
+  playL2Btn: document.getElementById("play-l2-btn"),
   gameOverCard: document.querySelector(".gameover-card"),
   gameOverTitle: document.getElementById("gameover-title"),
   gameOverSubtitle: document.getElementById("gameover-subtitle"),
@@ -37,6 +41,7 @@ const ui = {
   continueBtn: document.getElementById("continue-btn"),
   gameOverOverlay: document.getElementById("gameover-overlay"),
   restartBtn: document.getElementById("restart-btn"),
+  menuBtn: document.getElementById("menu-btn"),
 };
 
 const renderer = new Renderer(canvas, container);
@@ -74,7 +79,8 @@ function updateHud(dt, fps) {
   const tetherState = metrics.connected
     ? `LEN ${Math.round(metrics.currentLength)}/${Math.round(metrics.maxLength)}m \u2022 TENSION ${Math.round(metrics.tension * 100)}%`
     : "FREE FLIGHT";
-  hudStatus.textContent = `Phase 22 \u2022 LEVEL ${game.currentLevel} \u2022 ${craftLabel} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
+  const stateTag = game.gameState === "menu" ? "MENU" : `LEVEL ${game.currentLevel}`;
+  hudStatus.textContent = `Phase 23 \u2022 ${stateTag} \u2022 ${craftLabel} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
 }
 
 const loop = new GameLoop({

@@ -11,7 +11,7 @@
     <canvas id="game-canvas"></canvas>
     <div id="hud" aria-live="polite">
       <div class="hud-title">SPACE TETHER</div>
-      <div class="hud-status" id="hud-status">Phase 22 &bull; LEVEL 1 &bull; Initializing...</div>
+      <div class="hud-status" id="hud-status">Phase 23 &bull; MENU</div>
       <div id="health-hud">
         <div id="health-bar-track">
           <div id="health-bar-fill"></div>
@@ -44,6 +44,23 @@
         <div id="transition-subtitle">Learn movement, tethering, and ship-to-ship transfer.</div>
       </div>
     </div>
+    <div id="menu-overlay" role="dialog" aria-modal="true">
+      <div class="menu-card">
+        <h1>SPACE TETHER</h1>
+        <p class="menu-tagline">Master inertial flight, tether swings, and ship-to-ship transfers.</p>
+        <div id="menu-progression" class="menu-progression">CLEARED 0/2 &bull; L1 BEST 0 &bull; L2 BEST 0</div>
+        <div class="menu-actions">
+          <button id="play-l1-btn" class="menu-btn primary" type="button">PLAY LEVEL 1 &bull; TRAINING ORBIT</button>
+          <button id="play-l2-btn" class="menu-btn secondary" type="button">PLAY LEVEL 2 &bull; CONTAINMENT GRID</button>
+        </div>
+        <div class="menu-controls">
+          <span>WASD / Arrows / Touch: Fly</span>
+          <span>SPACE / E: Tether</span>
+          <span>TAB / X: Switch Craft</span>
+          <span>Q / F: Pull / Slack</span>
+        </div>
+      </div>
+    </div>
     <div id="gameover-overlay" class="hidden" role="dialog" aria-modal="true">
       <div class="gameover-card">
         <h2 id="gameover-title">HULL BREACHED</h2>
@@ -53,7 +70,8 @@
         <div class="gameover-actions">
           <button id="next-level-btn" class="hidden" type="button">NEXT: LEVEL 2</button>
           <button id="continue-btn" class="hidden" type="button">CONTINUE FREE FLIGHT</button>
-          <button id="restart-btn" type="button">RESTART MISSION (R)</button>
+          <button id="restart-btn" type="button">RESTART LEVEL (R)</button>
+          <button id="menu-btn" type="button">MAIN MENU (M)</button>
         </div>
       </div>
     </div>

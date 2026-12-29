@@ -425,6 +425,126 @@ body {
   border-color: rgba(52, 211, 153, 0.55);
 }
 
+.gameover-card.failure {
+  border-color: rgba(251, 113, 133, 0.55);
+}
+
+#menu-btn {
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(30, 41, 59, 0.7);
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+#menu-btn:hover {
+  background: rgba(51, 65, 85, 0.85);
+}
+
+#menu-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(2, 3, 8, 0.68);
+  backdrop-filter: blur(8px);
+  z-index: 12;
+  padding: 16px;
+}
+
+#menu-overlay.hidden {
+  display: none;
+}
+
+.menu-card {
+  max-width: 440px;
+  width: 100%;
+  padding: 32px 28px;
+  border-radius: 18px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(15, 23, 42, 0.9);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.menu-card h1 {
+  font-size: clamp(1.6rem, 4vw, 2.1rem);
+  letter-spacing: 0.2em;
+  color: #7dd3fc;
+  text-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+}
+
+.menu-tagline {
+  font-size: 0.9rem;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+
+.menu-progression {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #6ee7b7;
+}
+
+.menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.menu-btn {
+  padding: 12px 18px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.menu-btn.primary {
+  border: 1px solid rgba(56, 189, 248, 0.8);
+  background: rgba(14, 116, 144, 0.5);
+  color: #e0f2fe;
+}
+
+.menu-btn.primary:hover {
+  background: rgba(56, 189, 248, 0.35);
+}
+
+.menu-btn.secondary {
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  background: rgba(180, 83, 9, 0.28);
+  color: #fde68a;
+}
+
+.menu-btn.secondary:hover {
+  background: rgba(245, 158, 11, 0.38);
+}
+
+.menu-controls {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
 #restart-btn {
   padding: 10px 22px;
   border-radius: 999px;

@@ -48,6 +48,7 @@ export class Game {
     this.level1 = new Level1Guide();
     this.level2 = new Level2Guide();
     this.currentLevel = 1;
+    this.gameState = "menu"; // menu | playing | won | lost
     this._recordedCompletion = false;
 
     this.activeShip = this.player;
@@ -120,6 +121,7 @@ export class Game {
     if (this.ui.continueBtn) {
       this.ui.continueBtn.addEventListener("click", () => {
         this.activeGuide.enableFreeFlight();
+        this.gameState = "playing";
         this._syncUi();
       });
     }
@@ -135,6 +137,31 @@ export class Game {
         this.loadLevel(this.currentLevel === 1 ? 2 : 1);
       });
     }
+
+    if (this.ui.menuBtn) {
+      this.ui.menuBtn.addEventListener("click", () => {
+        this.openMenu();
+      });
+    }
+
+    if (this.ui.playL1Btn) {
+      this.ui.playL1Btn.addEventListener("click", () => {
+        this.loadLevel(1);
+      });
+    }
+
+    if (this.ui.playL2Btn) {
+      this.ui.playL2Btn.addEventListener("click", () => {
+        this.loadLevel(2);
+      });
+    }
+  }
+
+  openMenu() {
+    this.gameState = "menu";
+    this.tether.detach();
+    this.tetheredShip = null;
+    this._syncUi();
   }
 
   get activeGuide() {
@@ -143,12 +170,16 @@ export class Game {
 
   loadLevel(levelNumber) {
     this.currentLevel = levelNumber === 2 ? 2 : 1;
+    this.gameState = "playing";
     this.progression.startTransition();
     this.resetMission();
   }
 
   resetMission() {
     const specs = this.currentLevel === 2 ? LEVEL2_CONNECTION_SPECS : LEVEL1_CONNECTION_SPECS;
+    if (this.gameState !== "menu") {
+      this.gameState = "playing";
+    }
     this.tether.detach();
     this.tetheredShip = null;
     this.activeShip = this.player;
@@ -303,7 +334,7 @@ export class Game {
 
     if (!this._initialized) {
       this._initialized = true;
-      this.loadLevel(1);
+      this.resetMission();
     } else {
       const bounds = { width: this.width, height: this.height };
       for (const ship of this.allShips) {
@@ -319,8 +350,7 @@ export class Game {
   }
 
   get isMissionEnded() {
-    const stageSuccess = this.activeGuide.completed && !this.activeGuide.freeFlight;
-    return this.health.isDead || this.remainingTime <= 0 || stageSuccess;
+    return this.gameState === "won" || this.gameState === "lost";
   }
 
   update(dt) {
@@ -328,12 +358,21 @@ export class Game {
     this.elapsed += dt;
     this.progression.updateTransition(dt);
 
+    if (this.gameState === "menu") {
+      this.background.update(dt * 0.45);
+      this.input.clearFrameState();
+      this._syncUi();
+      return;
+    }
+
     if (this.isMissionEnded) {
       this.background.update(dt * 0.3);
       this.health.update(dt);
       this.score.update(dt);
       if (this.input.consumeJustPressed("KeyR") || this.input.consumeJustPressed("Enter")) {
         this.resetMission();
+      } else if (this.input.consumeJustPressed("KeyM")) {
+        this.openMenu();
       }
       this.input.clearFrameState();
       this._syncUi();
@@ -475,7 +514,14 @@ export class Game {
       if (guideEvent.allCompleted && !this._recordedCompletion) {
         this._recordedCompletion = true;
         this.progression.recordLevelCompletion(this.currentLevel, this.score.score);
+        if (!this.activeGuide.freeFlight) {
+          this.gameState = "won";
+        }
       }
+    }
+
+    if (this.health.isDead || this.remainingTime <= 0) {
+      this.gameState = "lost";
     }
 
     this.input.clearFrameState();
@@ -507,6 +553,8 @@ export class Game {
       gameOverSubtitle,
       gameOverScore,
       progressionSummary,
+      menuOverlay,
+      menuProgression,
       transitionOverlay,
       transitionTitle,
       transitionSubtitle,
@@ -517,6 +565,14 @@ export class Game {
       gameOverOverlay,
     } = this.ui;
     const ended = this.isMissionEnded;
+    const inMenu = this.gameState === "menu";
+
+    if (menuOverlay) {
+      menuOverlay.classList.toggle("hidden", !inMenu);
+    }
+    if (menuProgression) {
+      menuProgression.textContent = this.progression.getSummaryText();
+    }
 
     if (levelBtn) {
       const doneMark = this.progression.isLevelCompleted(this.currentLevel) ? " \u2713" : "";
@@ -591,10 +647,11 @@ export class Game {
     }
 
     if (gameOverOverlay) {
-      gameOverOverlay.classList.toggle("hidden", !ended);
-      const isSuccess = this.activeGuide.completed && !this.activeGuide.freeFlight && !this.health.isDead;
+      gameOverOverlay.classList.toggle("hidden", !ended || inMenu);
+      const isSuccess = this.gameState === "won";
       if (gameOverCard) {
         gameOverCard.classList.toggle("success", isSuccess);
+        gameOverCard.classList.toggle("failure", this.gameState === "lost");
       }
       if (nextLevelBtn) {
         nextLevelBtn.classList.toggle("hidden", !(isSuccess && this.currentLevel === 1));
@@ -603,22 +660,24 @@ export class Game {
         continueBtn.classList.toggle("hidden", !isSuccess);
       }
       if (restartBtn) {
-        restartBtn.textContent = isSuccess ? "PLAY AGAIN (R)" : "RESTART MISSION (R)";
+        restartBtn.textContent = isSuccess ? "PLAY AGAIN (R)" : "RETRY LEVEL (R)";
       }
 
       if (ended && gameOverTitle && gameOverSubtitle) {
-        if (this.health.isDead) {
-          gameOverTitle.textContent = "HULL BREACHED";
+        if (this.gameState === "lost") {
+          gameOverTitle.textContent = this.health.isDead ? "HULL BREACHED" : "TIME EXPIRED";
           gameOverTitle.style.color = "#fb7185";
-          gameOverSubtitle.textContent = "Your spacecraft sustained critical damage.";
+          gameOverSubtitle.textContent = this.health.isDead
+            ? "Your spacecraft sustained critical damage."
+            : "Mission timer ran out before all objectives were cleared.";
         } else if (isSuccess) {
-          gameOverTitle.textContent = `LEVEL ${this.currentLevel} COMPLETE!`;
+          gameOverTitle.textContent =
+            this.currentLevel === 2 ? "MISSION VICTORY!" : "LEVEL 1 COMPLETE!";
           gameOverTitle.style.color = "#34d399";
-          gameOverSubtitle.textContent = `All Level ${this.currentLevel} objectives cleared with ${this._formatTime(this.remainingTime)} remaining!`;
-        } else {
-          gameOverTitle.textContent = "TIME COMPLETE";
-          gameOverTitle.style.color = "#7dd3fc";
-          gameOverSubtitle.textContent = `Mission finished with ${this.energy} Energy collected.`;
+          gameOverSubtitle.textContent =
+            this.currentLevel === 2
+              ? `All sectors cleared with ${this._formatTime(this.remainingTime)} remaining!`
+              : `All Level 1 objectives cleared with ${this._formatTime(this.remainingTime)} remaining!`;
         }
       }
     }
