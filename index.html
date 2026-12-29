@@ -11,7 +11,7 @@
     <canvas id="game-canvas"></canvas>
     <div id="hud" aria-live="polite">
       <div class="hud-title">SPACE TETHER</div>
-      <div class="hud-status" id="hud-status">Phase 23 &bull; MENU</div>
+      <div class="hud-status" id="hud-status">Phase 24 &bull; MENU</div>
       <div id="health-hud">
         <div id="health-bar-track">
           <div id="health-bar-fill"></div>
@@ -36,7 +36,14 @@
     <div id="score-hud" aria-live="polite">
       <div id="score-value">SCORE 0</div>
       <div id="highscore-value">BEST 0</div>
-      <button id="level-btn" type="button">STAGE: LEVEL 1</button>
+      <div class="hud-utility-row">
+        <button id="level-btn" class="hud-pill-btn" type="button">STAGE: LEVEL 1</button>
+        <button id="pause-btn" class="hud-pill-btn" type="button">PAUSE (P)</button>
+      </div>
+      <div class="hud-utility-row">
+        <button id="music-btn" class="hud-pill-btn" type="button">MUSIC: ON</button>
+        <button id="sfx-btn" class="hud-pill-btn" type="button">SFX: ON</button>
+      </div>
     </div>
     <div id="transition-overlay" class="hidden" aria-live="polite">
       <div class="transition-card">
@@ -52,6 +59,7 @@
         <div class="menu-actions">
           <button id="play-l1-btn" class="menu-btn primary" type="button">PLAY LEVEL 1 &bull; TRAINING ORBIT</button>
           <button id="play-l2-btn" class="menu-btn secondary" type="button">PLAY LEVEL 2 &bull; CONTAINMENT GRID</button>
+          <button id="how-to-play-btn" class="menu-btn ghost" type="button">HOW TO PLAY</button>
         </div>
         <div class="menu-controls">
           <span>WASD / Arrows / Touch: Fly</span>
@@ -59,6 +67,31 @@
           <span>TAB / X: Switch Craft</span>
           <span>Q / F: Pull / Slack</span>
         </div>
+      </div>
+    </div>
+    <div id="pause-overlay" class="hidden" role="dialog" aria-modal="true">
+      <div class="menu-card">
+        <h2>GAME PAUSED</h2>
+        <p class="menu-tagline">Systems on standby. Resume when ready.</p>
+        <div class="menu-actions">
+          <button id="resume-btn" class="menu-btn primary" type="button">RESUME (ESC / P)</button>
+          <button id="pause-help-btn" class="menu-btn ghost" type="button">HOW TO PLAY</button>
+          <button id="pause-restart-btn" class="menu-btn secondary" type="button">RESTART LEVEL (R)</button>
+          <button id="pause-menu-btn" class="menu-btn ghost" type="button">MAIN MENU (M)</button>
+        </div>
+      </div>
+    </div>
+    <div id="instructions-overlay" class="hidden" role="dialog" aria-modal="true">
+      <div class="menu-card instructions-card">
+        <h2>HOW TO PLAY</h2>
+        <ul class="instructions-list">
+          <li><strong>Flight:</strong> Use <code>WASD</code> / Arrow keys on desktop, or drag anywhere on touch screens.</li>
+          <li><strong>Space Tether:</strong> Approach a highlighted craft and press <code>SPACE</code> / <code>E</code> (or tap <strong>TETHER</strong>) to link.</li>
+          <li><strong>Move Between Craft:</strong> Press <code>TAB</code> / <code>X</code> (or tap <strong>SWITCH</strong>) to zip across the tether.</li>
+          <li><strong>Swing &amp; Pull:</strong> Hold <code>Q</code> (Pull) or <code>F</code> (Slack). Swing a tethered craft into enemies to break shields!</li>
+          <li><strong>Level 2 Strategy:</strong> Manage the <code>60</code> Energy cap and activate <code>ALPHA</code> &amp; <code>BETA</code> switches to disable the Laser Barrier.</li>
+        </ul>
+        <button id="close-help-btn" class="menu-btn primary" type="button">GOT IT</button>
       </div>
     </div>
     <div id="gameover-overlay" class="hidden" role="dialog" aria-modal="true">

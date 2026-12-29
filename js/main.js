@@ -25,10 +25,21 @@ const ui = {
   scoreValue: document.getElementById("score-value"),
   highScoreValue: document.getElementById("highscore-value"),
   levelBtn: document.getElementById("level-btn"),
+  pauseBtn: document.getElementById("pause-btn"),
+  musicBtn: document.getElementById("music-btn"),
+  sfxBtn: document.getElementById("sfx-btn"),
   menuOverlay: document.getElementById("menu-overlay"),
   menuProgression: document.getElementById("menu-progression"),
   playL1Btn: document.getElementById("play-l1-btn"),
   playL2Btn: document.getElementById("play-l2-btn"),
+  howToPlayBtn: document.getElementById("how-to-play-btn"),
+  pauseOverlay: document.getElementById("pause-overlay"),
+  resumeBtn: document.getElementById("resume-btn"),
+  pauseHelpBtn: document.getElementById("pause-help-btn"),
+  pauseRestartBtn: document.getElementById("pause-restart-btn"),
+  pauseMenuBtn: document.getElementById("pause-menu-btn"),
+  instructionsOverlay: document.getElementById("instructions-overlay"),
+  closeHelpBtn: document.getElementById("close-help-btn"),
   gameOverCard: document.querySelector(".gameover-card"),
   gameOverTitle: document.getElementById("gameover-title"),
   gameOverSubtitle: document.getElementById("gameover-subtitle"),
@@ -79,8 +90,13 @@ function updateHud(dt, fps) {
   const tetherState = metrics.connected
     ? `LEN ${Math.round(metrics.currentLength)}/${Math.round(metrics.maxLength)}m \u2022 TENSION ${Math.round(metrics.tension * 100)}%`
     : "FREE FLIGHT";
-  const stateTag = game.gameState === "menu" ? "MENU" : `LEVEL ${game.currentLevel}`;
-  hudStatus.textContent = `Phase 23 \u2022 ${stateTag} \u2022 ${craftLabel} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
+  const stateTag =
+    game.gameState === "menu"
+      ? "MENU"
+      : game.gameState === "paused"
+        ? "PAUSED"
+        : `LEVEL ${game.currentLevel}`;
+  hudStatus.textContent = `Phase 24 \u2022 ${stateTag} \u2022 ${craftLabel} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
 }
 
 const loop = new GameLoop({

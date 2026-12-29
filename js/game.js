@@ -1,4 +1,5 @@
 import { AllyShip } from "./allyShip.js";
+import { SoundSystem } from "./audio.js";
 import { SpaceBackground } from "./background.js";
 import { CollectibleManager } from "./collectibles.js";
 import { EnemyManager } from "./enemies.js";
@@ -45,10 +46,14 @@ export class Game {
     this.health = new HealthSystem(100);
     this.score = new ScoreSystem();
     this.progression = new ProgressionSystem();
+    this.sound = new SoundSystem();
     this.level1 = new Level1Guide();
     this.level2 = new Level2Guide();
     this.currentLevel = 1;
-    this.gameState = "menu"; // menu | playing | won | lost
+    this.gameState = "menu"; // menu | playing | paused | won | lost
+    this.showHelp = false;
+    this.shakeTimer = 0;
+    this.shakeIntensity = 0;
     this._recordedCompletion = false;
 
     this.activeShip = this.player;
@@ -146,15 +151,96 @@ export class Game {
 
     if (this.ui.playL1Btn) {
       this.ui.playL1Btn.addEventListener("click", () => {
+        this.sound.unlock();
         this.loadLevel(1);
       });
     }
 
     if (this.ui.playL2Btn) {
       this.ui.playL2Btn.addEventListener("click", () => {
+        this.sound.unlock();
         this.loadLevel(2);
       });
     }
+
+    if (this.ui.pauseBtn) {
+      this.ui.pauseBtn.addEventListener("click", () => {
+        this.sound.unlock();
+        this.togglePause();
+      });
+    }
+
+    if (this.ui.resumeBtn) {
+      this.ui.resumeBtn.addEventListener("click", () => {
+        this.togglePause();
+      });
+    }
+
+    if (this.ui.pauseRestartBtn) {
+      this.ui.pauseRestartBtn.addEventListener("click", () => {
+        this.gameState = "playing";
+        this.resetMission();
+      });
+    }
+
+    if (this.ui.pauseMenuBtn) {
+      this.ui.pauseMenuBtn.addEventListener("click", () => {
+        this.openMenu();
+      });
+    }
+
+    if (this.ui.musicBtn) {
+      this.ui.musicBtn.addEventListener("click", () => {
+        this.sound.toggleMusic();
+        this._syncUi();
+      });
+    }
+
+    if (this.ui.sfxBtn) {
+      this.ui.sfxBtn.addEventListener("click", () => {
+        this.sound.unlock();
+        this.sound.toggleSfx();
+        this._syncUi();
+      });
+    }
+
+    const openHelp = () => {
+      this.sound.unlock();
+      this.showHelp = true;
+      this._syncUi();
+    };
+    if (this.ui.howToPlayBtn) this.ui.howToPlayBtn.addEventListener("click", openHelp);
+    if (this.ui.pauseHelpBtn) this.ui.pauseHelpBtn.addEventListener("click", openHelp);
+    if (this.ui.closeHelpBtn) {
+      this.ui.closeHelpBtn.addEventListener("click", () => {
+        this.showHelp = false;
+        this._syncUi();
+      });
+    }
+
+    window.addEventListener(
+      "pointerdown",
+      () => {
+        this.sound.unlock();
+      },
+      { once: true }
+    );
+  }
+
+  togglePause() {
+    if (this.gameState === "playing") {
+      this.gameState = "paused";
+      this._syncUi();
+    } else if (this.gameState === "paused") {
+      this.gameState = "playing";
+      this.showHelp = false;
+      this._syncUi();
+    }
+  }
+
+  triggerShake(intensity = 6, duration = 0.22) {
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    this.shakeTimer = Math.max(this.shakeTimer, duration);
   }
 
   openMenu() {
@@ -284,6 +370,7 @@ export class Game {
       this.energy = Math.max(0, this.energy - this.tetherAttachCost);
       this.tetheredShip = target;
       this.score.onTetherAttached(target, this.elapsed);
+      this.sound.playSfx("tether");
       return true;
     }
     return false;
@@ -297,6 +384,7 @@ export class Game {
     }
     if (this.tether.startTransfer(this.activeShip, this.tetheredShip)) {
       this.energy = Math.max(0, this.energy - this.tetherTransferCost);
+      this.sound.playSfx("transfer");
       return true;
     }
     return false;
@@ -319,6 +407,7 @@ export class Game {
     if (this.tether.connected) {
       this.tether.detach();
       this.tetheredShip = null;
+      this.sound.playSfx("detach");
       return;
     }
     const target = this._getNearestCandidate();
@@ -365,6 +454,29 @@ export class Game {
       return;
     }
 
+    if (this.input.consumeJustPressed("Escape") || this.input.consumeJustPressed("KeyP")) {
+      if (this.showHelp) {
+        this.showHelp = false;
+      } else {
+        this.togglePause();
+      }
+      this.input.clearFrameState();
+      this._syncUi();
+      return;
+    }
+
+    if (this.gameState === "paused") {
+      if (this.input.consumeJustPressed("KeyR")) {
+        this.gameState = "playing";
+        this.resetMission();
+      } else if (this.input.consumeJustPressed("KeyM")) {
+        this.openMenu();
+      }
+      this.input.clearFrameState();
+      this._syncUi();
+      return;
+    }
+
     if (this.isMissionEnded) {
       this.background.update(dt * 0.3);
       this.health.update(dt);
@@ -395,6 +507,10 @@ export class Game {
 
     if (this.resourceWarnTimer > 0) {
       this.resourceWarnTimer = Math.max(0, this.resourceWarnTimer - dt);
+    }
+    if (this.shakeTimer > 0) {
+      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      if (this.shakeTimer === 0) this.shakeIntensity = 0;
     }
 
     let reelDir = this._reelHold;
@@ -431,7 +547,11 @@ export class Game {
     const collision = this.hazards.resolveShipCollision(this.activeShip);
     if (collision) {
       const dmgRes = this.health.takeDamage(collision.damage, collision.contactX, collision.contactY);
-      if (dmgRes.applied) tookDamage = true;
+      if (dmgRes.applied) {
+        tookDamage = true;
+        this.sound.playSfx("damage");
+        this.triggerShake(7, 0.25);
+      }
     }
 
     if (this.tether.connected && this.tetheredShip) {
@@ -448,11 +568,17 @@ export class Game {
         enemyResult.playerHit.contactX,
         enemyResult.playerHit.contactY
       );
-      if (dmgRes.applied) tookDamage = true;
+      if (dmgRes.applied) {
+        tookDamage = true;
+        this.sound.playSfx("damage");
+        this.triggerShake(7, 0.25);
+      }
     }
     if (enemyResult.defeatedCount > 0) {
       this.enemiesDefeated += enemyResult.defeatedCount;
       this.score.onEnemyDefeated(enemyResult.defeatedCount, this.activeShip);
+      this.sound.playSfx("defeat");
+      this.triggerShake(5, 0.18);
     }
 
     for (const ship of this.allShips) {
@@ -467,6 +593,7 @@ export class Game {
       const activatedSwitches = this.switches.update(dt, collectors);
       for (const sw of activatedSwitches) {
         this.score.addPoints(150, `SWITCH ${sw.id}`, sw.x, sw.y, "#34d399");
+        this.sound.playSfx("switch");
       }
       const barrierHit = this.switches.resolveBarrierCollision(this.activeShip);
       if (barrierHit) {
@@ -475,7 +602,11 @@ export class Game {
           barrierHit.contactX,
           barrierHit.contactY
         );
-        if (dmgRes.applied) tookDamage = true;
+        if (dmgRes.applied) {
+          tookDamage = true;
+          this.sound.playSfx("damage");
+          this.triggerShake(8, 0.25);
+        }
       }
       if (this.tether.connected && this.tetheredShip) {
         this.switches.resolveBarrierCollision(this.tetheredShip);
@@ -490,6 +621,7 @@ export class Game {
       this.energy = nextEnergy;
       if (actualGain > 0) {
         this.score.onResourceCollected(actualGain, this.activeShip);
+        this.sound.playSfx("collect");
       }
     }
 
@@ -516,12 +648,14 @@ export class Game {
         this.progression.recordLevelCompletion(this.currentLevel, this.score.score);
         if (!this.activeGuide.freeFlight) {
           this.gameState = "won";
+          this.sound.playSfx("victory");
         }
       }
     }
 
     if (this.health.isDead || this.remainingTime <= 0) {
       this.gameState = "lost";
+      this.sound.playSfx("loss");
     }
 
     this.input.clearFrameState();
@@ -555,6 +689,11 @@ export class Game {
       progressionSummary,
       menuOverlay,
       menuProgression,
+      pauseOverlay,
+      instructionsOverlay,
+      pauseBtn,
+      musicBtn,
+      sfxBtn,
       transitionOverlay,
       transitionTitle,
       transitionSubtitle,
@@ -566,12 +705,31 @@ export class Game {
     } = this.ui;
     const ended = this.isMissionEnded;
     const inMenu = this.gameState === "menu";
+    const isPaused = this.gameState === "paused";
 
     if (menuOverlay) {
-      menuOverlay.classList.toggle("hidden", !inMenu);
+      menuOverlay.classList.toggle("hidden", !inMenu || this.showHelp);
+    }
+    if (pauseOverlay) {
+      pauseOverlay.classList.toggle("hidden", !isPaused || this.showHelp);
+    }
+    if (instructionsOverlay) {
+      instructionsOverlay.classList.toggle("hidden", !this.showHelp);
     }
     if (menuProgression) {
       menuProgression.textContent = this.progression.getSummaryText();
+    }
+    if (pauseBtn) {
+      pauseBtn.classList.toggle("hidden", inMenu || ended);
+      pauseBtn.textContent = isPaused ? "RESUME (P)" : "PAUSE (P)";
+    }
+    if (musicBtn) {
+      musicBtn.textContent = this.sound.musicEnabled ? "MUSIC: ON" : "MUSIC: OFF";
+      musicBtn.classList.toggle("muted", !this.sound.musicEnabled);
+    }
+    if (sfxBtn) {
+      sfxBtn.textContent = this.sound.sfxEnabled ? "SFX: ON" : "SFX: OFF";
+      sfxBtn.classList.toggle("muted", !this.sound.sfxEnabled);
     }
 
     if (levelBtn) {
@@ -734,28 +892,36 @@ export class Game {
     const nearestCandidate = this.tether.connected ? null : this._getNearestCandidate();
 
     renderer.beginFrame("#020308");
+    ctx.save();
+    if (this.shakeTimer > 0) {
+      const mag = this.shakeIntensity * (this.shakeTimer / 0.25);
+      ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+    }
     this.background.render(ctx);
-    if (this.currentLevel === 2) {
-      this.switches.render(ctx);
-    }
-    this.collectibles.render(ctx);
-    this.hazards.render(ctx);
-    this.enemies.render(ctx);
-    this.tether.render(ctx, this.activeShip, nearestCandidate);
+    if (this.gameState !== "menu") {
+      if (this.currentLevel === 2) {
+        this.switches.render(ctx);
+      }
+      this.collectibles.render(ctx);
+      this.hazards.render(ctx);
+      this.enemies.render(ctx);
+      this.tether.render(ctx, this.activeShip, nearestCandidate);
 
-    for (const ship of this.connectionShips) {
-      const isControlled = this.activeShip === ship;
-      const isTethered = this.tether.connected && (this.tetheredShip === ship || isControlled);
-      const inRange = !this.tether.connected && this.tether.canAttach(this.activeShip, ship);
-      const isHighlighted = ship === nearestCandidate;
-      ship.render(ctx, inRange, isTethered, isControlled, isHighlighted);
-    }
+      for (const ship of this.connectionShips) {
+        const isControlled = this.activeShip === ship;
+        const isTethered = this.tether.connected && (this.tetheredShip === ship || isControlled);
+        const inRange = !this.tether.connected && this.tether.canAttach(this.activeShip, ship);
+        const isHighlighted = ship === nearestCandidate;
+        ship.render(ctx, inRange, isTethered, isControlled, isHighlighted);
+      }
 
-    this.player.render(ctx, this.activeShip === this.player);
-    this.activeGuide.renderGuideMarkers(ctx, this.activeShip, this.connectionShips[0]);
-    this.score.render(ctx);
-    this.health.renderOverlay(ctx, this.width, this.height, this.activeShip);
-    this._renderTouchJoystick(ctx);
+      this.player.render(ctx, this.activeShip === this.player);
+      this.activeGuide.renderGuideMarkers(ctx, this.activeShip, this.connectionShips[0]);
+      this.score.render(ctx);
+      this.health.renderOverlay(ctx, this.width, this.height, this.activeShip);
+      this._renderTouchJoystick(ctx);
+    }
+    ctx.restore();
   }
 
   _renderTouchJoystick(ctx) {
