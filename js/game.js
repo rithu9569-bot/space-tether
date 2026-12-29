@@ -1,5 +1,6 @@
 import { AllyShip } from "./allyShip.js";
 import { SpaceBackground } from "./background.js";
+import { EnemyManager } from "./enemies.js";
 import { HazardManager } from "./hazards.js";
 import { HealthSystem } from "./health.js";
 import { Spaceship } from "./spaceship.js";
@@ -25,10 +26,12 @@ export class Game {
     this.allShips = [this.player, ...this.connectionShips];
     this.tether = new TetherSystem();
     this.hazards = new HazardManager();
+    this.enemies = new EnemyManager();
     this.health = new HealthSystem(100);
 
     this.activeShip = this.player;
     this.tetheredShip = null;
+    this.enemiesDefeated = 0;
 
     this.width = 0;
     this.height = 0;
@@ -108,6 +111,12 @@ export class Game {
       this.height,
       this.allShips.map((s) => s.position)
     );
+    this.enemies.init(
+      this.width,
+      this.height,
+      this.allShips.map((s) => s.position)
+    );
+    this.enemiesDefeated = 0;
     this._syncUi();
   }
 
@@ -176,6 +185,11 @@ export class Game {
         this.height,
         this.allShips.map((s) => s.position)
       );
+      this.enemies.init(
+        this.width,
+        this.height,
+        this.allShips.map((s) => s.position)
+      );
       this._initialized = true;
     } else {
       const bounds = { width: this.width, height: this.height };
@@ -183,6 +197,7 @@ export class Game {
         ship.clampToBounds(bounds, ship === this.activeShip);
       }
       this.hazards.clampToBounds(this.width, this.height);
+      this.enemies.clampToBounds(this.width, this.height);
     }
   }
 
@@ -221,6 +236,7 @@ export class Game {
 
     this.background.update(dt);
     this.hazards.update(dt, bounds);
+    this.enemies.update(dt, bounds, this.activeShip);
     this.health.update(dt);
 
     const activeInput = this.tether.transferring ? null : this.input;
@@ -248,6 +264,19 @@ export class Game {
     if (this.tether.connected && this.tetheredShip) {
       this.hazards.resolveShipCollision(this.tetheredShip);
     }
+
+    const enemyResult = this.enemies.resolveCollisions(
+      this.activeShip,
+      this.tether.connected ? this.tetheredShip : null
+    );
+    if (enemyResult.playerHit) {
+      this.health.takeDamage(
+        enemyResult.playerHit.damage,
+        enemyResult.playerHit.contactX,
+        enemyResult.playerHit.contactY
+      );
+    }
+    this.enemiesDefeated += enemyResult.defeatedCount;
 
     for (const ship of this.allShips) {
       ship.clampToBounds(bounds, ship === this.activeShip);
@@ -306,6 +335,7 @@ export class Game {
     renderer.beginFrame("#020308");
     this.background.render(ctx);
     this.hazards.render(ctx);
+    this.enemies.render(ctx);
     this.tether.render(ctx, this.activeShip, nearestCandidate);
 
     for (const ship of this.connectionShips) {
