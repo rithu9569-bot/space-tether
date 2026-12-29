@@ -15,3 +15,15 @@ export function distance(a, b) {
   const dy = b.y - a.y;
   return Math.hypot(dx, dy);
 }
+
+export function normalizeAngle(angle) {
+  let a = angle % (Math.PI * 2);
+  if (a > Math.PI) a -= Math.PI * 2;
+  if (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+export function lerpAngle(from, to, t) {
+  const diff = normalizeAngle(to - from);
+  return from + diff * t;
+}
