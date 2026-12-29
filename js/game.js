@@ -38,6 +38,8 @@ export class Game {
     this.enemiesDefeated = 0;
     this.energy = 0;
     this.elapsed = 0;
+    this.missionDuration = 120;
+    this.remainingTime = this.missionDuration;
 
     this.width = 0;
     this.height = 0;
@@ -130,6 +132,8 @@ export class Game {
     this.enemiesDefeated = 0;
     this.energy = 0;
     this.elapsed = 0;
+    this.missionDuration = 120;
+    this.remainingTime = this.missionDuration;
     this.score.reset();
     this._syncUi();
   }
@@ -223,11 +227,15 @@ export class Game {
     }
   }
 
+  get isMissionEnded() {
+    return this.health.isDead || this.remainingTime <= 0;
+  }
+
   update(dt) {
     const bounds = { width: this.width, height: this.height };
     this.elapsed += dt;
 
-    if (this.health.isDead) {
+    if (this.isMissionEnded) {
       this.background.update(dt * 0.3);
       this.health.update(dt);
       this.score.update(dt);
@@ -238,6 +246,8 @@ export class Game {
       this._syncUi();
       return;
     }
+
+    this.remainingTime = Math.max(0, this.remainingTime - dt);
 
     if (this.input.consumeJustPressed("Space") || this.input.consumeJustPressed("KeyE")) {
       this._toggleTether();
@@ -327,21 +337,35 @@ export class Game {
     this._syncUi();
   }
 
+  _formatTime(seconds) {
+    const total = Math.max(0, Math.ceil(seconds));
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
   _syncUi() {
     const {
       tetherBtn,
       tetherActions,
+      tetherHud,
       healthBarFill,
       healthLabel,
       resourceLabel,
       objectiveHud,
+      timerHud,
+      timerValue,
       scoreValue,
       highScoreValue,
+      gameOverTitle,
+      gameOverSubtitle,
       gameOverScore,
       gameOverOverlay,
     } = this.ui;
+    const ended = this.isMissionEnded;
+
     if (tetherActions) {
-      tetherActions.classList.toggle("hidden", !this.tether.connected || this.health.isDead);
+      tetherActions.classList.toggle("hidden", !this.tether.connected || ended);
     }
 
     if (healthBarFill && healthLabel) {
@@ -355,6 +379,11 @@ export class Game {
       resourceLabel.textContent = `ENERGY ${this.energy}`;
     }
 
+    if (timerValue && timerHud) {
+      timerValue.textContent = this._formatTime(this.remainingTime);
+      timerHud.classList.toggle("low", this.remainingTime <= 20 && this.remainingTime > 0);
+    }
+
     if (objectiveHud) {
       const obj = this.score.getCurrentObjective();
       objectiveHud.textContent = `OBJ: ${obj.title} (${obj.progress}/${obj.target}) \u2022 +${obj.reward}`;
@@ -366,16 +395,43 @@ export class Game {
     if (highScoreValue) {
       highScoreValue.textContent = `BEST ${this.score.highScore}`;
     }
-    if (gameOverScore) {
-      gameOverScore.textContent = `SCORE ${this.score.score} \u2022 BEST ${this.score.highScore}`;
+
+    const candidate = this.tether.connected ? null : this._getNearestCandidate();
+    if (tetherHud) {
+      if (this.tether.connected && this.tetheredShip) {
+        const m = this.tether.getMetrics();
+        tetherHud.className = "connected";
+        tetherHud.textContent = `TETHER: ${this.tetheredShip.label} \u2022 ${Math.round(m.currentLength)}m \u2022 ${Math.round(m.tension * 100)}%`;
+      } else if (candidate) {
+        tetherHud.className = "ready";
+        tetherHud.textContent = `TETHER: READY (${candidate.label})`;
+      } else {
+        tetherHud.className = "";
+        tetherHud.textContent = "TETHER: FREE FLIGHT";
+      }
     }
 
     if (gameOverOverlay) {
-      gameOverOverlay.classList.toggle("hidden", !this.health.isDead);
+      gameOverOverlay.classList.toggle("hidden", !ended);
+      if (ended && gameOverTitle && gameOverSubtitle) {
+        if (this.health.isDead) {
+          gameOverTitle.textContent = "HULL BREACHED";
+          gameOverTitle.style.color = "#fb7185";
+          gameOverSubtitle.textContent = "Your spacecraft sustained critical damage.";
+        } else {
+          gameOverTitle.textContent = "TIME COMPLETE";
+          gameOverTitle.style.color = "#7dd3fc";
+          gameOverSubtitle.textContent = `Mission finished with ${this.energy} Energy collected.`;
+        }
+      }
+    }
+
+    if (gameOverScore) {
+      gameOverScore.textContent = `SCORE ${this.score.score} \u2022 ENERGY ${this.energy} \u2022 BEST ${this.score.highScore}`;
     }
 
     if (!tetherBtn) return;
-    if (this.health.isDead) {
+    if (ended) {
       tetherBtn.disabled = true;
       tetherBtn.className = "";
       return;
@@ -384,17 +440,14 @@ export class Game {
       tetherBtn.disabled = false;
       tetherBtn.className = "connected";
       tetherBtn.textContent = `DETACH ${this.tetheredShip.label} (SPACE)`;
+    } else if (candidate) {
+      tetherBtn.disabled = false;
+      tetherBtn.className = "ready";
+      tetherBtn.textContent = `TETHER ${candidate.label} (SPACE)`;
     } else {
-      const candidate = this._getNearestCandidate();
-      if (candidate) {
-        tetherBtn.disabled = false;
-        tetherBtn.className = "ready";
-        tetherBtn.textContent = `TETHER ${candidate.label} (SPACE)`;
-      } else {
-        tetherBtn.disabled = true;
-        tetherBtn.className = "";
-        tetherBtn.textContent = "APPROACH CRAFT TO TETHER";
-      }
+      tetherBtn.disabled = true;
+      tetherBtn.className = "";
+      tetherBtn.textContent = "APPROACH CRAFT TO TETHER";
     }
   }
 

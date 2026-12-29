@@ -133,6 +133,62 @@ body {
   color: #c4b5fd;
 }
 
+#tether-hud {
+  margin-top: 2px;
+  font-size: clamp(0.66rem, 1.4vw, 0.76rem);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+#tether-hud.ready {
+  color: #fde68a;
+}
+
+#tether-hud.connected {
+  color: #38bdf8;
+}
+
+#timer-hud {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.timer-label {
+  font-size: clamp(0.6rem, 1.3vw, 0.7rem);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #94a3b8;
+}
+
+#timer-value {
+  font-size: clamp(0.95rem, 2.2vw, 1.15rem);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  font-variant-numeric: tabular-nums;
+  color: #e2e8f0;
+}
+
+#timer-hud.low {
+  border-color: rgba(251, 113, 133, 0.65);
+  box-shadow: 0 0 16px rgba(251, 113, 133, 0.28);
+}
+
+#timer-hud.low #timer-value {
+  color: #fb7185;
+}
+
 #score-hud {
   position: absolute;
   top: max(16px, env(safe-area-inset-top));
