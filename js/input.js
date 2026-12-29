@@ -20,7 +20,7 @@ export class InputHandler {
     this.canvas = canvas;
     this.renderer = renderer;
     this.keys = new Set();
-    this._tetherActionQueued = false;
+    this.justPressed = new Set();
 
     this.pointer = {
       clientX: 0,
@@ -48,8 +48,8 @@ export class InputHandler {
       if (MOVEMENT_KEYS.has(e.code)) {
         e.preventDefault();
       }
-      if ((e.code === "Space" || e.code === "KeyE") && !e.repeat) {
-        this._tetherActionQueued = true;
+      if (!this.keys.has(e.code)) {
+        this.justPressed.add(e.code);
       }
       this.keys.add(e.code);
     };
@@ -60,6 +60,7 @@ export class InputHandler {
 
     this._onBlur = () => {
       this.keys.clear();
+      this.justPressed.clear();
       this._resetPointerAndJoystick();
     };
 
@@ -174,10 +175,16 @@ export class InputHandler {
     return this.keys.has(code);
   }
 
-  consumeTetherAction() {
-    if (!this._tetherActionQueued) return false;
-    this._tetherActionQueued = false;
-    return true;
+  consumeJustPressed(code) {
+    if (this.justPressed.has(code)) {
+      this.justPressed.delete(code);
+      return true;
+    }
+    return false;
+  }
+
+  clearFrameState() {
+    this.justPressed.clear();
   }
 
   getMovementVector(shipPosition) {

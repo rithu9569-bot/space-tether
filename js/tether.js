@@ -3,174 +3,188 @@ import { clamp, distance } from "./utils.js";
 export class TetherSystem {
   constructor() {
     this.connected = false;
-    this.target = null;
-    this.connectRange = 240;
-    this.restLength = 125;
-    this.maxLength = 270;
-    this.stiffness = 6.5;
-    this.damping = 2.2;
+    this.shipA = null;
+    this.shipB = null;
+
+    this.maxAttachRange = 280;
+    this.restLength = 135;
+    this.minSeparation = 54;
+    this.stiffness = 14;
+    this.damping = 4.2;
+
     this.tension = 0;
     this.animTime = 0;
   }
 
-  canConnect(player, target) {
-    if (!player || !target) return false;
-    return distance(player.position, target.position) <= this.connectRange;
+  canAttach(shipA, shipB) {
+    if (!shipA || !shipB) return false;
+    return distance(shipA.position, shipB.position) <= this.maxAttachRange;
   }
 
-  connect(target) {
-    if (!target) return false;
+  attach(shipA, shipB) {
+    if (!this.canAttach(shipA, shipB)) return false;
+    this.shipA = shipA;
+    this.shipB = shipB;
     this.connected = true;
-    this.target = target;
+
+    const currentDist = distance(shipA.position, shipB.position);
+    this.restLength = clamp(currentDist, 95, 175);
     this.tension = 0;
     return true;
   }
 
-  disconnect() {
+  detach() {
     this.connected = false;
-    this.target = null;
+    this.shipA = null;
+    this.shipB = null;
     this.tension = 0;
   }
 
-  toggle(player, target) {
+  toggle(shipA, shipB) {
     if (this.connected) {
-      this.disconnect();
+      this.detach();
       return false;
     }
-    if (this.canConnect(player, target)) {
-      return this.connect(target);
-    }
-    return false;
+    return this.attach(shipA, shipB);
   }
 
-  update(dt, player) {
+  update(dt) {
     this.animTime += dt;
-    if (!this.connected || !this.target || !player) {
+    if (!this.connected || !this.shipA || !this.shipB) {
       this.tension = 0;
       return;
     }
 
-    const dx = player.position.x - this.target.position.x;
-    const dy = player.position.y - this.target.position.y;
-    const dist = Math.hypot(dx, dy);
+    const ax = this.shipA.position.x;
+    const ay = this.shipA.position.y;
+    const bx = this.shipB.position.x;
+    const by = this.shipB.position.y;
 
-    if (dist < 0.001) {
-      this.tension = 0;
-      return;
-    }
+    const dx = bx - ax;
+    const dy = by - ay;
+    const dist = Math.hypot(dx, dy) || 0.0001;
+    const nx = dx / dist;
+    const ny = dy / dist;
 
-    this.tension = clamp((dist - this.restLength) / (this.maxLength - this.restLength), 0, 1);
+    // Relative velocity along the tether axis
+    const rvx = this.shipB.velocity.x - this.shipA.velocity.x;
+    const rvy = this.shipB.velocity.y - this.shipA.velocity.y;
+    const relVelAlong = rvx * nx + rvy * ny;
 
-    // Apply spring-damper tether force when stretched beyond restLength
     if (dist > this.restLength) {
-      const nx = dx / dist;
-      const ny = dy / dist;
       const stretch = dist - this.restLength;
+      const force = stretch * this.stiffness + relVelAlong * this.damping;
 
-      const relVx = player.velocity.x - this.target.velocity.x;
-      const relVy = player.velocity.y - this.target.velocity.y;
-      const relVelAlongTether = relVx * nx + relVy * ny;
+      // Apply stronger pull to towed craft, subtle feedback pull to player
+      this.shipB.velocity.x -= nx * force * dt;
+      this.shipB.velocity.y -= ny * force * dt;
 
-      const force = stretch * this.stiffness + relVelAlongTether * this.damping;
+      this.shipA.velocity.x += nx * force * 0.25 * dt;
+      this.shipA.velocity.y += ny * force * 0.25 * dt;
 
-      // Pull target toward player, with lighter counter-pull on player
-      this.target.velocity.x += nx * force * dt;
-      this.target.velocity.y += ny * force * dt;
-
-      player.velocity.x -= nx * force * 0.22 * dt;
-      player.velocity.y -= ny * force * 0.22 * dt;
+      this.tension = clamp(stretch / 120, 0, 1);
+    } else if (dist < this.minSeparation) {
+      // Soft repulsion so ships don't overlap
+      const push = (this.minSeparation - dist) * 18;
+      this.shipB.velocity.x += nx * push * dt;
+      this.shipB.velocity.y += ny * push * dt;
+      this.tension = 0;
+    } else {
+      this.tension = 0;
     }
   }
 
-  render(ctx, player, candidateTarget) {
-    if (this.connected && this.target && player) {
-      this._renderConnection(ctx, player, this.target);
-    } else if (candidateTarget && player && this.canConnect(player, candidateTarget)) {
-      this._renderLockIndicator(ctx, candidateTarget);
+  render(ctx, candidateA, candidateB) {
+    if (!this.connected) {
+      if (candidateA && candidateB && this.canAttach(candidateA, candidateB)) {
+        this._renderRangeGuide(ctx, candidateA.position, candidateB.position);
+      }
+      return;
     }
-  }
 
-  _renderLockIndicator(ctx, target) {
-    const pulse = 0.55 + 0.35 * Math.sin(this.animTime * 6);
-    ctx.save();
-    ctx.translate(target.position.x, target.position.y);
-    ctx.rotate(this.animTime * 0.9);
-    ctx.strokeStyle = `rgba(56, 189, 248, ${pulse})`;
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([7, 7]);
-    ctx.beginPath();
-    ctx.arc(0, 0, target.radius + 14, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
+    const start = this._getAttachPointA();
+    const end = this.shipB.position;
 
-  _renderConnection(ctx, player, target) {
-    const start = player.getTetherPoint();
-    const end = target.getTetherPoint();
-
-    const midX = (start.x + end.x) * 0.5;
-    const midY = (start.y + end.y) * 0.5;
-
-    // Slight sag when slack, straight beam when taut
-    const slack = 1 - this.tension;
-    const sag = slack * 14 * Math.sin(this.animTime * 4);
     const dx = end.x - start.x;
     const dy = end.y - start.y;
-    const len = Math.max(1, Math.hypot(dx, dy));
-    const perpX = -dy / len;
-    const perpY = dx / len;
-    const ctrlX = midX + perpX * sag;
-    const ctrlY = midY + perpY * sag;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = dx / dist;
+    const ny = dy / dist;
 
-    // Color shifts from cyan -> emerald -> amber under high tension
-    const beamColor =
-      this.tension > 0.72
-        ? "rgba(251, 191, 36, 0.9)"
-        : this.tension > 0.35
-          ? "rgba(52, 211, 153, 0.9)"
-          : "rgba(56, 189, 248, 0.9)";
+    // Slight sag when slack, taut straight line under tension
+    const slack = Math.max(0, 1 - dist / this.restLength);
+    const sagAmount = slack * 18;
+    const midX = (start.x + end.x) * 0.5 - ny * sagAmount;
+    const midY = (start.y + end.y) * 0.5 + nx * sagAmount;
+
+    const r = Math.round(56 + 195 * this.tension);
+    const g = Math.round(189 - 70 * this.tension);
+    const b = Math.round(248 - 160 * this.tension);
+    const glowColor = `rgb(${r}, ${g}, ${b})`;
 
     ctx.save();
 
     // Outer energy glow
-    ctx.strokeStyle = beamColor;
-    ctx.lineWidth = 5;
-    ctx.globalAlpha = 0.28;
-    ctx.shadowColor = beamColor;
+    ctx.strokeStyle = glowColor;
+    ctx.lineWidth = 5 + this.tension * 2;
+    ctx.globalAlpha = 0.32;
+    ctx.shadowColor = glowColor;
     ctx.shadowBlur = 14;
     ctx.beginPath();
     ctx.moveTo(start.x, start.y);
-    ctx.quadraticCurveTo(ctrlX, ctrlY, end.x, end.y);
+    ctx.quadraticCurveTo(midX, midY, end.x, end.y);
     ctx.stroke();
 
-    // Inner bright core
+    // Core tether cable
     ctx.globalAlpha = 0.95;
     ctx.lineWidth = 2.2;
+    ctx.strokeStyle = "#e0f2fe";
     ctx.beginPath();
     ctx.moveTo(start.x, start.y);
-    ctx.quadraticCurveTo(ctrlX, ctrlY, end.x, end.y);
+    ctx.quadraticCurveTo(midX, midY, end.x, end.y);
     ctx.stroke();
 
-    // Animated energy pulses traveling along the tether
+    // Traveling energy pulses along the quadratic curve
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = "#ffffff";
     for (let i = 0; i < 3; i++) {
-      const t = ((this.animTime * 0.85 + i / 3) % 1);
+      const t = ((this.animTime * 0.9 + i / 3) % 1 + 1) % 1;
       const inv = 1 - t;
-      const px = inv * inv * start.x + 2 * inv * t * ctrlX + t * t * end.x;
-      const py = inv * inv * start.y + 2 * inv * t * ctrlY + t * t * end.y;
+      const px = inv * inv * start.x + 2 * inv * t * midX + t * t * end.x;
+      const py = inv * inv * start.y + 2 * inv * t * midY + t * t * end.y;
 
-      ctx.fillStyle = "#e0f2fe";
       ctx.beginPath();
-      ctx.arc(px, py, 2.6, 0, Math.PI * 2);
+      ctx.arc(px, py, 2.4, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Hardpoint anchor rings
-    ctx.fillStyle = "#e0f2fe";
+    // Endpoint anchor nodes
+    ctx.fillStyle = glowColor;
     ctx.beginPath();
-    ctx.arc(start.x, start.y, 3.5, 0, Math.PI * 2);
-    ctx.arc(end.x, end.y, 3.5, 0, Math.PI * 2);
+    ctx.arc(start.x, start.y, 4, 0, Math.PI * 2);
+    ctx.arc(end.x, end.y, 4, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.restore();
+  }
+
+  _getAttachPointA() {
+    const angle = this.shipA.angle;
+    return {
+      x: this.shipA.position.x - Math.cos(angle) * 12,
+      y: this.shipA.position.y - Math.sin(angle) * 12,
+    };
+  }
+
+  _renderRangeGuide(ctx, posA, posB) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(251, 191, 36, 0.28)";
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath();
+    ctx.moveTo(posA.x, posA.y);
+    ctx.lineTo(posB.x, posB.y);
+    ctx.stroke();
     ctx.restore();
   }
 }

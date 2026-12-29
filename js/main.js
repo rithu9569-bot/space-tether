@@ -10,7 +10,7 @@ const tetherBtn = document.getElementById("tether-btn");
 
 const renderer = new Renderer(canvas, container);
 const input = new InputHandler(canvas, renderer);
-const game = new Game(renderer, input);
+const game = new Game(renderer, input, tetherBtn);
 
 let currentViewport = renderer.resize();
 game.resize(currentViewport);
@@ -30,31 +30,16 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener("resize", handleResize);
 }
 
-if (tetherBtn) {
-  tetherBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
-  tetherBtn.addEventListener("click", () => {
-    game.toggleTether();
-  });
-}
-
 let hudTimer = 0;
 function updateHud(dt, fps) {
-  if (tetherBtn) {
-    const ui = game.getTetherUiState();
-    tetherBtn.textContent = ui.label;
-    tetherBtn.disabled = ui.disabled;
-    tetherBtn.classList.toggle("ready", ui.state === "ready");
-    tetherBtn.classList.toggle("connected", ui.state === "connected");
-  }
-
   if (!hudStatus) return;
   hudTimer += dt;
   if (hudTimer < 0.25) return;
   hudTimer = 0;
 
   const { cssWidth, cssHeight, dpr, scale } = currentViewport;
-  const tetherTag = game.tether.connected ? "Tethered" : "Standby";
-  hudStatus.textContent = `Phase 6 \u2022 ${tetherTag} \u2022 ${cssWidth}\u00d7${cssHeight} @${dpr}x (${scale.toFixed(2)}x) \u2022 ${Math.round(fps)} FPS`;
+  const tetherState = game.tether.connected ? "TETHERED" : "FREE FLIGHT";
+  hudStatus.textContent = `Phase 6 \u2022 ${tetherState} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
 }
 
 const loop = new GameLoop({

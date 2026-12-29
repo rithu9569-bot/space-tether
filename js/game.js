@@ -1,21 +1,30 @@
+import { AllyShip } from "./allyShip.js";
 import { SpaceBackground } from "./background.js";
-import { PartnerCraft } from "./partnerCraft.js";
 import { Spaceship } from "./spaceship.js";
 import { TetherSystem } from "./tether.js";
 import { clamp } from "./utils.js";
 
 export class Game {
-  constructor(renderer, input) {
+  constructor(renderer, input, tetherBtn = null) {
     this.renderer = renderer;
     this.input = input;
+    this.tetherBtn = tetherBtn;
+
     this.background = new SpaceBackground();
     this.player = new Spaceship(0, 0);
-    this.partner = new PartnerCraft(0, 0);
+    this.ally = new AllyShip(0, 0);
     this.tether = new TetherSystem();
 
     this.width = 0;
     this.height = 0;
     this._initialized = false;
+
+    if (this.tetherBtn) {
+      this.tetherBtn.addEventListener("click", () => {
+        this.tether.toggle(this.player, this.ally);
+        this._syncTetherButton();
+      });
+    }
   }
 
   resize(viewport) {
@@ -24,59 +33,65 @@ export class Game {
     this.background.resize(this.width, this.height);
 
     if (!this._initialized) {
-      this.player.setPosition(this.width * 0.38, this.height * 0.58);
-      this.partner.setPosition(this.width * 0.62, this.height * 0.44);
+      this.player.setPosition(this.width * 0.42, this.height * 0.58);
+      this.ally.setPosition(this.width * 0.62, this.height * 0.42);
       this._initialized = true;
     } else {
-      const playerPad = this.player.radius + 10;
+      const pad = this.player.radius + 10;
       this.player.setPosition(
-        clamp(this.player.position.x, playerPad, Math.max(playerPad, this.width - playerPad)),
-        clamp(this.player.position.y, playerPad, Math.max(playerPad, this.height - playerPad))
+        clamp(this.player.position.x, pad, Math.max(pad, this.width - pad)),
+        clamp(this.player.position.y, pad, Math.max(pad, this.height - pad))
       );
-
-      const partnerPad = this.partner.radius + 14;
-      this.partner.setPosition(
-        clamp(this.partner.position.x, partnerPad, Math.max(partnerPad, this.width - partnerPad)),
-        clamp(this.partner.position.y, partnerPad, Math.max(partnerPad, this.height - partnerPad))
+      this.ally.setPosition(
+        clamp(this.ally.position.x, pad, Math.max(pad, this.width - pad)),
+        clamp(this.ally.position.y, pad, Math.max(pad, this.height - pad))
       );
     }
-  }
-
-  toggleTether() {
-    return this.tether.toggle(this.player, this.partner);
-  }
-
-  getTetherUiState() {
-    if (this.tether.connected) {
-      return { state: "connected", label: "DISCONNECT", disabled: false };
-    }
-    if (this.tether.canConnect(this.player, this.partner)) {
-      return { state: "ready", label: "CONNECT TETHER [SPACE]", disabled: false };
-    }
-    return { state: "idle", label: "MOVE CLOSER TO TETHER", disabled: true };
   }
 
   update(dt) {
     const bounds = { width: this.width, height: this.height };
 
-    if (this.input.consumeTetherAction()) {
-      this.toggleTether();
+    if (this.input.consumeJustPressed("Space") || this.input.consumeJustPressed("KeyE")) {
+      this.tether.toggle(this.player, this.ally);
     }
 
     this.background.update(dt);
     this.player.update(dt, this.input, bounds);
-    this.tether.update(dt, this.player);
-    this.partner.update(dt, bounds, this.tether.connected);
+    this.tether.update(dt);
+    this.ally.update(dt, bounds, this.tether.connected);
+
+    this.input.clearFrameState();
+    this._syncTetherButton();
+  }
+
+  _syncTetherButton() {
+    if (!this.tetherBtn) return;
+
+    if (this.tether.connected) {
+      this.tetherBtn.disabled = false;
+      this.tetherBtn.className = "connected";
+      this.tetherBtn.textContent = "TETHERED \u2022 TAP / SPACE TO DETACH";
+    } else if (this.tether.canAttach(this.player, this.ally)) {
+      this.tetherBtn.disabled = false;
+      this.tetherBtn.className = "ready";
+      this.tetherBtn.textContent = "TAP / SPACE TO TETHER";
+    } else {
+      this.tetherBtn.disabled = true;
+      this.tetherBtn.className = "";
+      this.tetherBtn.textContent = "APPROACH CRAFT TO TETHER";
+    }
   }
 
   render() {
     const { renderer } = this;
     const ctx = renderer.ctx;
+    const inRange = this.tether.canAttach(this.player, this.ally);
 
     renderer.beginFrame("#020308");
     this.background.render(ctx);
-    this.tether.render(ctx, this.player, this.partner);
-    this.partner.render(ctx, this.tether.connected);
+    this.tether.render(ctx, this.player, this.ally);
+    this.ally.render(ctx, inRange, this.tether.connected);
     this.player.render(ctx);
     this._renderTouchJoystick(ctx);
   }
