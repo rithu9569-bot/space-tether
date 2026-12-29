@@ -125,6 +125,14 @@ body {
   color: #6ee7b7;
 }
 
+#resource-label.at-cap {
+  color: #fde047;
+}
+
+#resource-label.warn {
+  color: #fb7185;
+}
+
 #objective-hud {
   margin-top: 2px;
   font-size: clamp(0.66rem, 1.4vw, 0.76rem);

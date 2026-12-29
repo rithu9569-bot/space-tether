@@ -70,7 +70,7 @@ function updateHud(dt, fps) {
   const tetherState = metrics.connected
     ? `LEN ${Math.round(metrics.currentLength)}/${Math.round(metrics.maxLength)}m \u2022 TENSION ${Math.round(metrics.tension * 100)}%`
     : "FREE FLIGHT";
-  hudStatus.textContent = `Phase 19 \u2022 LEVEL ${game.currentLevel} \u2022 ${craftLabel} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
+  hudStatus.textContent = `Phase 20 \u2022 LEVEL ${game.currentLevel} \u2022 ${craftLabel} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
 }
 
 const loop = new GameLoop({

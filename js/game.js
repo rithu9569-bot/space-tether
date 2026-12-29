@@ -51,7 +51,12 @@ export class Game {
     this.tetheredShip = null;
     this.hasTransferred = false;
     this.enemiesDefeated = 0;
-    this.energy = 0;
+    const isLevel2 = this.currentLevel === 2;
+    this.maxEnergy = isLevel2 ? 60 : Infinity;
+    this.energy = isLevel2 ? 30 : 0;
+    this.tetherAttachCost = isLevel2 ? 10 : 0;
+    this.tetherTransferCost = isLevel2 ? 15 : 0;
+    this.resourceWarnTimer = 0;
     this.elapsed = 0;
     this.missionDuration = 120;
     this.remainingTime = this.missionDuration;
@@ -101,9 +106,7 @@ export class Game {
 
     if (transferBtn) {
       transferBtn.addEventListener("click", () => {
-        if (this.tether.connected && this.tetheredShip) {
-          this.tether.startTransfer(this.activeShip, this.tetheredShip);
-        }
+        this._tryTransfer();
       });
     }
 
@@ -184,7 +187,12 @@ export class Game {
     }
 
     this.enemiesDefeated = 0;
-    this.energy = 0;
+    const isLevel2 = this.currentLevel === 2;
+    this.maxEnergy = isLevel2 ? 60 : Infinity;
+    this.energy = isLevel2 ? 30 : 0;
+    this.tetherAttachCost = isLevel2 ? 10 : 0;
+    this.tetherTransferCost = isLevel2 ? 15 : 0;
+    this.resourceWarnTimer = 0;
     this.elapsed = 0;
     this.hasTransferred = false;
     this.missionDuration = this.currentLevel === 2 ? 110 : 120;
@@ -209,11 +217,8 @@ export class Game {
         this.tetheredShip = null;
         this._syncUi();
       } else if (!this.tether.connected && this.tether.canAttach(this.activeShip, tappedShip)) {
-        if (this.tether.attach(this.activeShip, tappedShip)) {
-          this.tetheredShip = tappedShip;
-          this.score.onTetherAttached(tappedShip, this.elapsed);
-          this._syncUi();
-        }
+        this._tryAttach(tappedShip);
+        this._syncUi();
       }
     });
   }
@@ -233,6 +238,47 @@ export class Game {
     return bestShip;
   }
 
+  _tryAttach(target) {
+    if (!target || !this.tether.canAttach(this.activeShip, target)) return false;
+    if (this.energy < this.tetherAttachCost) {
+      this._triggerResourceWarning(`NEED ${this.tetherAttachCost} EN`);
+      return false;
+    }
+    if (this.tether.attach(this.activeShip, target)) {
+      this.energy = Math.max(0, this.energy - this.tetherAttachCost);
+      this.tetheredShip = target;
+      this.score.onTetherAttached(target, this.elapsed);
+      return true;
+    }
+    return false;
+  }
+
+  _tryTransfer() {
+    if (!this.tether.connected || !this.tetheredShip || this.tether.transferring) return false;
+    if (this.energy < this.tetherTransferCost) {
+      this._triggerResourceWarning(`NEED ${this.tetherTransferCost} EN`);
+      return false;
+    }
+    if (this.tether.startTransfer(this.activeShip, this.tetheredShip)) {
+      this.energy = Math.max(0, this.energy - this.tetherTransferCost);
+      return true;
+    }
+    return false;
+  }
+
+  _triggerResourceWarning(label) {
+    this.resourceWarnTimer = 0.7;
+    this.score.popups.push({
+      x: this.activeShip.position.x,
+      y: this.activeShip.position.y - 28,
+      vy: -26,
+      text: label,
+      color: "#fb7185",
+      life: 0.75,
+      maxLife: 0.75,
+    });
+  }
+
   _toggleTether() {
     if (this.tether.connected) {
       this.tether.detach();
@@ -240,9 +286,8 @@ export class Game {
       return;
     }
     const target = this._getNearestCandidate();
-    if (target && this.tether.attach(this.activeShip, target)) {
-      this.tetheredShip = target;
-      this.score.onTetherAttached(target, this.elapsed);
+    if (target) {
+      this._tryAttach(target);
     }
   }
 
@@ -300,7 +345,11 @@ export class Game {
       this.tetheredShip &&
       (this.input.consumeJustPressed("Tab") || this.input.consumeJustPressed("KeyX"))
     ) {
-      this.tether.startTransfer(this.activeShip, this.tetheredShip);
+      this._tryTransfer();
+    }
+
+    if (this.resourceWarnTimer > 0) {
+      this.resourceWarnTimer = Math.max(0, this.resourceWarnTimer - dt);
     }
 
     let reelDir = this._reelHold;
@@ -388,10 +437,15 @@ export class Game {
       }
     }
 
-    const gainedEnergy = this.collectibles.update(dt, bounds, collectors);
+    const canCollect = this.energy < this.maxEnergy;
+    const gainedEnergy = this.collectibles.update(dt, bounds, collectors, canCollect);
     if (gainedEnergy > 0) {
-      this.energy += gainedEnergy;
-      this.score.onResourceCollected(gainedEnergy, this.activeShip);
+      const nextEnergy = Math.min(this.maxEnergy, this.energy + gainedEnergy);
+      const actualGain = nextEnergy - this.energy;
+      this.energy = nextEnergy;
+      if (actualGain > 0) {
+        this.score.onResourceCollected(actualGain, this.activeShip);
+      }
     }
 
     this.score.update(dt, this.activeShip, this.hazards.hazards, tookDamage);
@@ -466,7 +520,17 @@ export class Game {
     }
 
     if (resourceLabel) {
-      resourceLabel.textContent = `ENERGY ${this.energy}`;
+      if (Number.isFinite(this.maxEnergy)) {
+        const atCap = this.energy >= this.maxEnergy;
+        resourceLabel.textContent = atCap
+          ? `ENERGY ${this.energy}/${this.maxEnergy} (MAX)`
+          : `ENERGY ${this.energy}/${this.maxEnergy}`;
+        resourceLabel.className =
+          this.resourceWarnTimer > 0 ? "warn" : atCap ? "at-cap" : "";
+      } else {
+        resourceLabel.textContent = `ENERGY ${this.energy}`;
+        resourceLabel.className = "";
+      }
     }
 
     if (timerValue && timerHud) {
@@ -563,9 +627,13 @@ export class Game {
       tetherBtn.className = "connected";
       tetherBtn.textContent = `DETACH ${this.tetheredShip.label} (SPACE)`;
     } else if (candidate) {
-      tetherBtn.disabled = false;
-      tetherBtn.className = "ready";
-      tetherBtn.textContent = `TETHER ${candidate.label} (SPACE)`;
+      const canAfford = this.energy >= this.tetherAttachCost;
+      tetherBtn.disabled = !canAfford;
+      tetherBtn.className = canAfford ? "ready" : "";
+      tetherBtn.textContent =
+        this.tetherAttachCost > 0
+          ? `TETHER ${candidate.label} (-${this.tetherAttachCost} EN)`
+          : `TETHER ${candidate.label} (SPACE)`;
     } else {
       tetherBtn.disabled = true;
       tetherBtn.className = "";

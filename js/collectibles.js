@@ -68,7 +68,7 @@ export class CollectibleManager {
     }
   }
 
-  update(dt, bounds, collectors = []) {
+  update(dt, bounds, collectors = [], canCollect = true) {
     this.animTime += dt;
     let collectedValue = 0;
 
@@ -88,21 +88,23 @@ export class CollectibleManager {
 
       // Gentle magnetic pull & collection check against active/tethered craft
       let collectedBy = null;
-      for (const ship of collectors) {
-        if (!ship) continue;
-        const dx = ship.position.x - item.x;
-        const dy = ship.position.y - item.y;
-        const dist = Math.hypot(dx, dy) || 0.0001;
-        const collectDist = ship.radius + item.radius + 6;
-        const magnetDist = 92;
+      if (canCollect) {
+        for (const ship of collectors) {
+          if (!ship) continue;
+          const dx = ship.position.x - item.x;
+          const dy = ship.position.y - item.y;
+          const dist = Math.hypot(dx, dy) || 0.0001;
+          const collectDist = ship.radius + item.radius + 6;
+          const magnetDist = 92;
 
-        if (dist <= collectDist) {
-          collectedBy = ship;
-          break;
-        } else if (dist < magnetDist) {
-          const pull = (1 - dist / magnetDist) * 210 * dt;
-          item.x += (dx / dist) * pull;
-          item.y += (dy / dist) * pull;
+          if (dist <= collectDist) {
+            collectedBy = ship;
+            break;
+          } else if (dist < magnetDist) {
+            const pull = (1 - dist / magnetDist) * 210 * dt;
+            item.x += (dx / dist) * pull;
+            item.y += (dy / dist) * pull;
+          }
         }
       }
 
