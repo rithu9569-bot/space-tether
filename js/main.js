@@ -19,6 +19,9 @@ const ui = {
   objectiveHud: document.getElementById("objective-hud"),
   timerHud: document.getElementById("timer-hud"),
   timerValue: document.getElementById("timer-value"),
+  guideBanner: document.getElementById("guide-banner"),
+  guideTitle: document.getElementById("guide-title"),
+  guideHint: document.getElementById("guide-hint"),
   scoreValue: document.getElementById("score-value"),
   highScoreValue: document.getElementById("highscore-value"),
   gameOverTitle: document.getElementById("gameover-title"),
@@ -63,7 +66,7 @@ function updateHud(dt, fps) {
   const tetherState = metrics.connected
     ? `LEN ${Math.round(metrics.currentLength)}/${Math.round(metrics.maxLength)}m \u2022 TENSION ${Math.round(metrics.tension * 100)}%`
     : "FREE FLIGHT";
-  hudStatus.textContent = `Phase 16 \u2022 ${craftLabel} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
+  hudStatus.textContent = `Phase 17 \u2022 LEVEL 1 \u2022 ${craftLabel} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
 }
 
 const loop = new GameLoop({

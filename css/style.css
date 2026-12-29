@@ -189,6 +189,43 @@ body {
   color: #fb7185;
 }
 
+#guide-banner {
+  position: absolute;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  left: max(20px, env(safe-area-inset-left));
+  max-width: min(360px, 56vw);
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+#guide-banner.complete {
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+#guide-title {
+  font-size: clamp(0.66rem, 1.4vw, 0.76rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #7dd3fc;
+}
+
+#guide-banner.complete #guide-title {
+  color: #6ee7b7;
+}
+
+#guide-hint {
+  font-size: clamp(0.64rem, 1.3vw, 0.74rem);
+  line-height: 1.35;
+  color: #cbd5e1;
+}
+
 #score-hud {
   position: absolute;
   top: max(16px, env(safe-area-inset-top));

@@ -4,6 +4,7 @@ import { CollectibleManager } from "./collectibles.js";
 import { EnemyManager } from "./enemies.js";
 import { HazardManager } from "./hazards.js";
 import { HealthSystem } from "./health.js";
+import { Level1Guide } from "./level1.js";
 import { ScoreSystem } from "./score.js";
 import { Spaceship } from "./spaceship.js";
 import { TetherSystem } from "./tether.js";
@@ -32,9 +33,11 @@ export class Game {
     this.collectibles = new CollectibleManager();
     this.health = new HealthSystem(100);
     this.score = new ScoreSystem();
+    this.level1 = new Level1Guide();
 
     this.activeShip = this.player;
     this.tetheredShip = null;
+    this.hasTransferred = false;
     this.enemiesDefeated = 0;
     this.energy = 0;
     this.elapsed = 0;
@@ -132,9 +135,11 @@ export class Game {
     this.enemiesDefeated = 0;
     this.energy = 0;
     this.elapsed = 0;
+    this.hasTransferred = false;
     this.missionDuration = 120;
     this.remainingTime = this.missionDuration;
     this.score.reset();
+    this.level1.reset(this.player.position);
     this._syncUi();
   }
 
@@ -287,6 +292,7 @@ export class Game {
       const previousActive = this.activeShip;
       this.activeShip = tetherEvent.transferredTo;
       this.tetheredShip = previousActive;
+      this.hasTransferred = true;
     }
 
     // Check collisions between active (and tethered) spacecraft and hazards
@@ -332,6 +338,22 @@ export class Game {
     }
 
     this.score.update(dt, this.activeShip, this.hazards.hazards, tookDamage);
+
+    const guideEvent = this.level1.update(dt, {
+      activeShip: this.activeShip,
+      primaryTarget: this.connectionShips[0],
+      tether: this.tether,
+      hasTransferred: this.hasTransferred,
+    });
+    if (guideEvent) {
+      this.score.addPoints(
+        guideEvent.reward,
+        "STAGE STEP",
+        this.activeShip.position.x,
+        this.activeShip.position.y,
+        "#a78bfa"
+      );
+    }
 
     this.input.clearFrameState();
     this._syncUi();
@@ -430,6 +452,14 @@ export class Game {
       gameOverScore.textContent = `SCORE ${this.score.score} \u2022 ENERGY ${this.energy} \u2022 BEST ${this.score.highScore}`;
     }
 
+    const { guideBanner, guideTitle, guideHint } = this.ui;
+    if (guideBanner && guideTitle && guideHint) {
+      const step = this.level1.getCurrentStep();
+      guideBanner.classList.toggle("complete", this.level1.completed);
+      guideTitle.textContent = step.title;
+      guideHint.textContent = step.hint;
+    }
+
     if (!tetherBtn) return;
     if (ended) {
       tetherBtn.disabled = true;
@@ -472,6 +502,7 @@ export class Game {
     }
 
     this.player.render(ctx, this.activeShip === this.player);
+    this.level1.renderGuideMarkers(ctx, this.activeShip, this.connectionShips[0]);
     this.score.render(ctx);
     this.health.renderOverlay(ctx, this.width, this.height, this.activeShip);
     this._renderTouchJoystick(ctx);
