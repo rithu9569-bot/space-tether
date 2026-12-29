@@ -22,6 +22,13 @@ export class Spaceship {
     this.position.y = y;
   }
 
+  getTetherPoint() {
+    return {
+      x: this.position.x - Math.cos(this.angle) * 14,
+      y: this.position.y - Math.sin(this.angle) * 14,
+    };
+  }
+
   update(dt, input, bounds) {
     this.animTime += dt;
 

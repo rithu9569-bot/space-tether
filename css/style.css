@@ -59,3 +59,40 @@ body {
   letter-spacing: 0.06em;
   color: #94a3b8;
 }
+
+#tether-btn {
+  position: absolute;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  padding: 12px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.72);
+  color: #94a3b8;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  backdrop-filter: blur(8px);
+  cursor: default;
+  transition: transform 0.12s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  touch-action: manipulation;
+}
+
+#tether-btn.ready {
+  border-color: rgba(56, 189, 248, 0.8);
+  color: #e0f2fe;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.3);
+  cursor: pointer;
+}
+
+#tether-btn.connected {
+  border-color: rgba(52, 211, 153, 0.85);
+  color: #d1fae5;
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.32);
+  cursor: pointer;
+}
+
+#tether-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}

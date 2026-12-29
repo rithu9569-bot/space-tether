@@ -20,6 +20,7 @@ export class InputHandler {
     this.canvas = canvas;
     this.renderer = renderer;
     this.keys = new Set();
+    this._tetherActionQueued = false;
 
     this.pointer = {
       clientX: 0,
@@ -46,6 +47,9 @@ export class InputHandler {
     this._onKeyDown = (e) => {
       if (MOVEMENT_KEYS.has(e.code)) {
         e.preventDefault();
+      }
+      if ((e.code === "Space" || e.code === "KeyE") && !e.repeat) {
+        this._tetherActionQueued = true;
       }
       this.keys.add(e.code);
     };
@@ -168,6 +172,12 @@ export class InputHandler {
 
   isPressed(code) {
     return this.keys.has(code);
+  }
+
+  consumeTetherAction() {
+    if (!this._tetherActionQueued) return false;
+    this._tetherActionQueued = false;
+    return true;
   }
 
   getMovementVector(shipPosition) {
