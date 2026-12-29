@@ -1,5 +1,6 @@
 import { AllyShip } from "./allyShip.js";
 import { SpaceBackground } from "./background.js";
+import { HazardManager } from "./hazards.js";
 import { Spaceship } from "./spaceship.js";
 import { TetherSystem } from "./tether.js";
 import { clamp, distance } from "./utils.js";
@@ -22,9 +23,15 @@ export class Game {
     this.connectionShips = CONNECTION_POINT_SPECS.map((spec) => new AllyShip(0, 0, spec));
     this.allShips = [this.player, ...this.connectionShips];
     this.tether = new TetherSystem();
+    this.hazards = new HazardManager();
 
     this.activeShip = this.player;
     this.tetheredShip = null;
+
+    this.hull = 100;
+    this.hitCount = 0;
+    this.hitFlashTimer = 0;
+    this.hitCooldown = 0;
 
     this.width = 0;
     this.height = 0;
@@ -138,12 +145,18 @@ export class Game {
         const spec = CONNECTION_POINT_SPECS[index];
         ship.setPosition(this.width * spec.nx, this.height * spec.ny);
       });
+      this.hazards.init(
+        this.width,
+        this.height,
+        this.allShips.map((s) => s.position)
+      );
       this._initialized = true;
     } else {
       const bounds = { width: this.width, height: this.height };
       for (const ship of this.allShips) {
         ship.clampToBounds(bounds, ship === this.activeShip);
       }
+      this.hazards.clampToBounds(this.width, this.height);
     }
   }
 
@@ -170,6 +183,10 @@ export class Game {
     }
 
     this.background.update(dt);
+    this.hazards.update(dt, bounds);
+
+    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    if (this.hitCooldown > 0) this.hitCooldown = Math.max(0, this.hitCooldown - dt);
 
     const activeInput = this.tether.transferring ? null : this.input;
     this.player.update(dt, this.activeShip === this.player ? activeInput : null, bounds);
@@ -185,6 +202,22 @@ export class Game {
       const previousActive = this.activeShip;
       this.activeShip = tetherEvent.transferredTo;
       this.tetheredShip = previousActive;
+    }
+
+    // Check collisions between active (and tethered) spacecraft and hazards
+    const collision = this.hazards.resolveShipCollision(this.activeShip);
+    if (collision && this.hitCooldown <= 0) {
+      this.hitCount += 1;
+      this.hull = Math.max(0, this.hull - collision.damage);
+      if (this.hull === 0) {
+        this.hull = 100;
+      }
+      this.hitFlashTimer = 0.4;
+      this.hitCooldown = 0.55;
+    }
+
+    if (this.tether.connected && this.tetheredShip) {
+      this.hazards.resolveShipCollision(this.tetheredShip);
     }
 
     for (const ship of this.allShips) {
@@ -227,6 +260,7 @@ export class Game {
 
     renderer.beginFrame("#020308");
     this.background.render(ctx);
+    this.hazards.render(ctx);
     this.tether.render(ctx, this.activeShip, nearestCandidate);
 
     for (const ship of this.connectionShips) {
@@ -238,7 +272,27 @@ export class Game {
     }
 
     this.player.render(ctx, this.activeShip === this.player);
+    this._renderImpactFlash(ctx);
     this._renderTouchJoystick(ctx);
+  }
+
+  _renderImpactFlash(ctx) {
+    if (this.hitFlashTimer <= 0) return;
+    const alpha = clamp(this.hitFlashTimer / 0.4, 0, 1);
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(251, 113, 133, ${alpha * 0.9})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(
+      this.activeShip.position.x,
+      this.activeShip.position.y,
+      this.activeShip.radius + 14 + (1 - alpha) * 14,
+      0,
+      Math.PI * 2
+    );
+    ctx.stroke();
+    ctx.restore();
   }
 
   _renderTouchJoystick(ctx) {
