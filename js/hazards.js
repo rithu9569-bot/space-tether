@@ -20,11 +20,11 @@ export class HazardManager {
     this.animTime = 0;
   }
 
-  init(width, height, safeZones = []) {
+  init(width, height, safeZones = [], level = 1) {
     this.hazards = [];
     this.sparks = [];
 
-    const specs = [
+    const baseSpecs = [
       { type: "asteroid", radius: 26, damage: 20, speed: 24 },
       { type: "asteroid", radius: 20, damage: 18, speed: 30 },
       { type: "asteroid", radius: 32, damage: 24, speed: 18 },
@@ -33,6 +33,17 @@ export class HazardManager {
       { type: "plasma", radius: 22, damage: 30, speed: 16 },
       { type: "plasma", radius: 19, damage: 28, speed: 20 },
     ];
+
+    const extraLevel2Specs =
+      level >= 2
+        ? [
+            { type: "asteroid", radius: 28, damage: 24, speed: 32 },
+            { type: "debris", radius: 17, damage: 18, speed: 46 },
+            { type: "plasma", radius: 23, damage: 32, speed: 24 },
+          ]
+        : [];
+
+    const specs = [...baseSpecs, ...extraLevel2Specs];
 
     for (const spec of specs) {
       const pos = this._findSafePosition(width, height, spec.radius + 50, safeZones);

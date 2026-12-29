@@ -8,16 +8,24 @@ export class EnemyManager {
     this.animTime = 0;
   }
 
-  init(width, height, safeZones = []) {
+  init(width, height, safeZones = [], level = 1) {
     this.enemies = [];
     this.sparks = [];
     this.respawnQueue = [];
 
-    const specs = [
-      { kind: "stalker", radius: 21, maxHealth: 90, speed: 150, damage: 20, hasFrontShield: true },
-      { kind: "orbiter", radius: 18, maxHealth: 65, speed: 140, damage: 16, hasFrontShield: false },
-      { kind: "stalker", radius: 21, maxHealth: 90, speed: 145, damage: 20, hasFrontShield: true },
-    ];
+    const specs =
+      level >= 2
+        ? [
+            { kind: "stalker", radius: 21, maxHealth: 100, speed: 165, damage: 22, hasFrontShield: true },
+            { kind: "orbiter", radius: 18, maxHealth: 75, speed: 155, damage: 18, hasFrontShield: false },
+            { kind: "stalker", radius: 21, maxHealth: 100, speed: 160, damage: 22, hasFrontShield: true },
+            { kind: "orbiter", radius: 18, maxHealth: 75, speed: 150, damage: 18, hasFrontShield: false },
+          ]
+        : [
+            { kind: "stalker", radius: 21, maxHealth: 90, speed: 150, damage: 20, hasFrontShield: true },
+            { kind: "orbiter", radius: 18, maxHealth: 65, speed: 140, damage: 16, hasFrontShield: false },
+            { kind: "stalker", radius: 21, maxHealth: 90, speed: 145, damage: 20, hasFrontShield: true },
+          ];
 
     for (const spec of specs) {
       this.enemies.push(this._createEnemy(spec, width, height, safeZones));

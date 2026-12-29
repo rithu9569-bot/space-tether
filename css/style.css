@@ -230,11 +230,53 @@ body {
   position: absolute;
   top: max(16px, env(safe-area-inset-top));
   right: max(20px, env(safe-area-inset-right));
-  pointer-events: none;
+  pointer-events: auto;
   text-align: right;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+#level-btn {
+  margin-top: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  background: rgba(15, 23, 42, 0.78);
+  color: #7dd3fc;
+  font-family: inherit;
+  font-size: clamp(0.62rem, 1.3vw, 0.72rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+#level-btn:hover {
+  background: rgba(56, 189, 248, 0.25);
+}
+
+#next-level-btn {
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.8);
+  background: rgba(245, 158, 11, 0.25);
+  color: #fde68a;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+#next-level-btn:hover {
+  background: rgba(245, 158, 11, 0.4);
+}
+
+#next-level-btn.hidden {
+  display: none;
 }
 
 #score-value {

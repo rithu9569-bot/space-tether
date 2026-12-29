@@ -5,16 +5,25 @@ import { EnemyManager } from "./enemies.js";
 import { HazardManager } from "./hazards.js";
 import { HealthSystem } from "./health.js";
 import { Level1Guide } from "./level1.js";
+import { Level2Guide } from "./level2.js";
 import { ScoreSystem } from "./score.js";
 import { Spaceship } from "./spaceship.js";
+import { SwitchManager } from "./switches.js";
 import { TetherSystem } from "./tether.js";
 import { distance } from "./utils.js";
 
-const CONNECTION_POINT_SPECS = [
+const LEVEL1_CONNECTION_SPECS = [
   { id: "SHUTTLE-01", nx: 0.64, ny: 0.38, accentColor: "#fbbf24", glowRgb: "251, 191, 36", vx: 14, vy: -10 },
   { id: "RELAY-02", nx: 0.24, ny: 0.28, accentColor: "#34d399", glowRgb: "52, 211, 153", vx: -12, vy: 12 },
   { id: "CARGO-03", nx: 0.78, ny: 0.72, accentColor: "#f472b6", glowRgb: "244, 114, 182", vx: -15, vy: -9 },
   { id: "PROBE-04", nx: 0.26, ny: 0.74, accentColor: "#a78bfa", glowRgb: "167, 139, 250", vx: 12, vy: 11 },
+];
+
+const LEVEL2_CONNECTION_SPECS = [
+  { id: "SHUTTLE-01", nx: 0.18, ny: 0.22, accentColor: "#fbbf24", glowRgb: "251, 191, 36", vx: 20, vy: -16, mass: 1.55 },
+  { id: "RELAY-02", nx: 0.82, ny: 0.22, accentColor: "#34d399", glowRgb: "52, 211, 153", vx: -20, vy: 14, mass: 1.55 },
+  { id: "CARGO-03", nx: 0.82, ny: 0.78, accentColor: "#f472b6", glowRgb: "244, 114, 182", vx: -18, vy: -18, mass: 1.75 },
+  { id: "PROBE-04", nx: 0.18, ny: 0.78, accentColor: "#a78bfa", glowRgb: "167, 139, 250", vx: 18, vy: 16, mass: 1.55 },
 ];
 
 export class Game {
@@ -25,15 +34,18 @@ export class Game {
 
     this.background = new SpaceBackground();
     this.player = new Spaceship(0, 0);
-    this.connectionShips = CONNECTION_POINT_SPECS.map((spec) => new AllyShip(0, 0, spec));
+    this.connectionShips = LEVEL1_CONNECTION_SPECS.map((spec) => new AllyShip(0, 0, spec));
     this.allShips = [this.player, ...this.connectionShips];
     this.tether = new TetherSystem();
     this.hazards = new HazardManager();
     this.enemies = new EnemyManager();
     this.collectibles = new CollectibleManager();
+    this.switches = new SwitchManager();
     this.health = new HealthSystem(100);
     this.score = new ScoreSystem();
     this.level1 = new Level1Guide();
+    this.level2 = new Level2Guide();
+    this.currentLevel = 1;
 
     this.activeShip = this.player;
     this.tetheredShip = null;
@@ -101,13 +113,35 @@ export class Game {
 
     if (this.ui.continueBtn) {
       this.ui.continueBtn.addEventListener("click", () => {
-        this.level1.enableFreeFlight();
+        this.activeGuide.enableFreeFlight();
         this._syncUi();
+      });
+    }
+
+    if (this.ui.nextLevelBtn) {
+      this.ui.nextLevelBtn.addEventListener("click", () => {
+        this.loadLevel(2);
+      });
+    }
+
+    if (this.ui.levelBtn) {
+      this.ui.levelBtn.addEventListener("click", () => {
+        this.loadLevel(this.currentLevel === 1 ? 2 : 1);
       });
     }
   }
 
+  get activeGuide() {
+    return this.currentLevel === 2 ? this.level2 : this.level1;
+  }
+
+  loadLevel(levelNumber) {
+    this.currentLevel = levelNumber === 2 ? 2 : 1;
+    this.resetMission();
+  }
+
   resetMission() {
+    const specs = this.currentLevel === 2 ? LEVEL2_CONNECTION_SPECS : LEVEL1_CONNECTION_SPECS;
     this.tether.detach();
     this.tetheredShip = null;
     this.activeShip = this.player;
@@ -115,38 +149,49 @@ export class Game {
 
     this.player.velocity.x = 0;
     this.player.velocity.y = 0;
-    this.player.setPosition(this.width * 0.46, this.height * 0.54);
+    this.player.setPosition(
+      this.width * (this.currentLevel === 2 ? 0.34 : 0.46),
+      this.height * 0.54
+    );
 
     this.connectionShips.forEach((ship, index) => {
-      const spec = CONNECTION_POINT_SPECS[index];
+      const spec = specs[index];
       ship.velocity.x = spec.vx;
       ship.velocity.y = spec.vy;
+      ship.mass = spec.mass ?? 1.35;
       ship.setPosition(this.width * spec.nx, this.height * spec.ny);
     });
 
     this.hazards.init(
       this.width,
       this.height,
-      this.allShips.map((s) => s.position)
+      this.allShips.map((s) => s.position),
+      this.currentLevel
     );
     this.enemies.init(
       this.width,
       this.height,
-      this.allShips.map((s) => s.position)
+      this.allShips.map((s) => s.position),
+      this.currentLevel
     );
     this.collectibles.init(
       this.width,
       this.height,
       this.allShips.map((s) => s.position)
     );
+    if (this.currentLevel === 2) {
+      this.switches.init(this.width, this.height);
+    }
+
     this.enemiesDefeated = 0;
     this.energy = 0;
     this.elapsed = 0;
     this.hasTransferred = false;
-    this.missionDuration = 120;
+    this.missionDuration = this.currentLevel === 2 ? 110 : 120;
     this.remainingTime = this.missionDuration;
     this.score.reset();
     this.level1.reset(this.player.position);
+    this.level2.reset();
     this._syncUi();
   }
 
@@ -207,27 +252,8 @@ export class Game {
     this.background.resize(this.width, this.height);
 
     if (!this._initialized) {
-      this.player.setPosition(this.width * 0.46, this.height * 0.54);
-      this.connectionShips.forEach((ship, index) => {
-        const spec = CONNECTION_POINT_SPECS[index];
-        ship.setPosition(this.width * spec.nx, this.height * spec.ny);
-      });
-      this.hazards.init(
-        this.width,
-        this.height,
-        this.allShips.map((s) => s.position)
-      );
-      this.enemies.init(
-        this.width,
-        this.height,
-        this.allShips.map((s) => s.position)
-      );
-      this.collectibles.init(
-        this.width,
-        this.height,
-        this.allShips.map((s) => s.position)
-      );
       this._initialized = true;
+      this.loadLevel(1);
     } else {
       const bounds = { width: this.width, height: this.height };
       for (const ship of this.allShips) {
@@ -236,12 +262,15 @@ export class Game {
       this.hazards.clampToBounds(this.width, this.height);
       this.enemies.clampToBounds(this.width, this.height);
       this.collectibles.clampToBounds(this.width, this.height);
+      if (this.currentLevel === 2) {
+        this.switches.clampToBounds(this.width, this.height);
+      }
     }
   }
 
   get isMissionEnded() {
-    const level1Success = this.level1.completed && !this.level1.freeFlight;
-    return this.health.isDead || this.remainingTime <= 0 || level1Success;
+    const stageSuccess = this.activeGuide.completed && !this.activeGuide.freeFlight;
+    return this.health.isDead || this.remainingTime <= 0 || stageSuccess;
   }
 
   update(dt) {
@@ -339,6 +368,26 @@ export class Game {
     const collectors = this.tether.connected && this.tetheredShip
       ? [this.activeShip, this.tetheredShip]
       : [this.activeShip];
+
+    if (this.currentLevel === 2) {
+      const activatedSwitches = this.switches.update(dt, collectors);
+      for (const sw of activatedSwitches) {
+        this.score.addPoints(150, `SWITCH ${sw.id}`, sw.x, sw.y, "#34d399");
+      }
+      const barrierHit = this.switches.resolveBarrierCollision(this.activeShip);
+      if (barrierHit) {
+        const dmgRes = this.health.takeDamage(
+          barrierHit.damage,
+          barrierHit.contactX,
+          barrierHit.contactY
+        );
+        if (dmgRes.applied) tookDamage = true;
+      }
+      if (this.tether.connected && this.tetheredShip) {
+        this.switches.resolveBarrierCollision(this.tetheredShip);
+      }
+    }
+
     const gainedEnergy = this.collectibles.update(dt, bounds, collectors);
     if (gainedEnergy > 0) {
       this.energy += gainedEnergy;
@@ -347,17 +396,18 @@ export class Game {
 
     this.score.update(dt, this.activeShip, this.hazards.hazards, tookDamage);
 
-    const guideEvent = this.level1.update(dt, {
+    const guideEvent = this.activeGuide.update(dt, {
       activeShip: this.activeShip,
       tether: this.tether,
       hasTransferred: this.hasTransferred,
+      switchesActivated: this.switches.activatedCount,
       energy: this.energy,
       enemiesDefeated: this.enemiesDefeated,
     });
     if (guideEvent) {
       this.score.addPoints(
         guideEvent.reward,
-        guideEvent.allCompleted ? "LEVEL 1 CLEAR!" : "STAGE STEP",
+        guideEvent.allCompleted ? `LEVEL ${this.currentLevel} CLEAR!` : "STAGE STEP",
         this.activeShip.position.x,
         this.activeShip.position.y,
         guideEvent.allCompleted ? "#34d399" : "#a78bfa"
@@ -392,11 +442,17 @@ export class Game {
       gameOverTitle,
       gameOverSubtitle,
       gameOverScore,
+      nextLevelBtn,
       continueBtn,
       restartBtn,
+      levelBtn,
       gameOverOverlay,
     } = this.ui;
     const ended = this.isMissionEnded;
+
+    if (levelBtn) {
+      levelBtn.textContent = `STAGE: LEVEL ${this.currentLevel}`;
+    }
 
     if (tetherActions) {
       tetherActions.classList.toggle("hidden", !this.tether.connected || ended);
@@ -447,9 +503,12 @@ export class Game {
 
     if (gameOverOverlay) {
       gameOverOverlay.classList.toggle("hidden", !ended);
-      const isSuccess = this.level1.completed && !this.level1.freeFlight && !this.health.isDead;
+      const isSuccess = this.activeGuide.completed && !this.activeGuide.freeFlight && !this.health.isDead;
       if (gameOverCard) {
         gameOverCard.classList.toggle("success", isSuccess);
+      }
+      if (nextLevelBtn) {
+        nextLevelBtn.classList.toggle("hidden", !(isSuccess && this.currentLevel === 1));
       }
       if (continueBtn) {
         continueBtn.classList.toggle("hidden", !isSuccess);
@@ -464,9 +523,9 @@ export class Game {
           gameOverTitle.style.color = "#fb7185";
           gameOverSubtitle.textContent = "Your spacecraft sustained critical damage.";
         } else if (isSuccess) {
-          gameOverTitle.textContent = "LEVEL 1 COMPLETE!";
+          gameOverTitle.textContent = `LEVEL ${this.currentLevel} COMPLETE!`;
           gameOverTitle.style.color = "#34d399";
-          gameOverSubtitle.textContent = `All Level 1 objectives cleared with ${this._formatTime(this.remainingTime)} remaining!`;
+          gameOverSubtitle.textContent = `All Level ${this.currentLevel} objectives cleared with ${this._formatTime(this.remainingTime)} remaining!`;
         } else {
           gameOverTitle.textContent = "TIME COMPLETE";
           gameOverTitle.style.color = "#7dd3fc";
@@ -481,11 +540,12 @@ export class Game {
 
     const { guideBanner, guideTitle, guideHint } = this.ui;
     if (guideBanner && guideTitle && guideHint) {
-      const step = this.level1.getCurrentStep({
+      const step = this.activeGuide.getCurrentStep({
+        switchesActivated: this.switches.activatedCount,
         energy: this.energy,
         enemiesDefeated: this.enemiesDefeated,
       });
-      guideBanner.classList.toggle("complete", this.level1.completed);
+      guideBanner.classList.toggle("complete", this.activeGuide.completed);
       guideTitle.textContent = step.progressText
         ? `${step.title} (${step.progressText})`
         : step.title;
@@ -520,6 +580,9 @@ export class Game {
 
     renderer.beginFrame("#020308");
     this.background.render(ctx);
+    if (this.currentLevel === 2) {
+      this.switches.render(ctx);
+    }
     this.collectibles.render(ctx);
     this.hazards.render(ctx);
     this.enemies.render(ctx);
@@ -534,7 +597,7 @@ export class Game {
     }
 
     this.player.render(ctx, this.activeShip === this.player);
-    this.level1.renderGuideMarkers(ctx, this.activeShip, this.connectionShips[0]);
+    this.activeGuide.renderGuideMarkers(ctx, this.activeShip, this.connectionShips[0]);
     this.score.render(ctx);
     this.health.renderOverlay(ctx, this.width, this.height, this.activeShip);
     this._renderTouchJoystick(ctx);
