@@ -1,5 +1,6 @@
 import { AllyShip } from "./allyShip.js";
 import { SpaceBackground } from "./background.js";
+import { CollectibleManager } from "./collectibles.js";
 import { EnemyManager } from "./enemies.js";
 import { HazardManager } from "./hazards.js";
 import { HealthSystem } from "./health.js";
@@ -27,11 +28,13 @@ export class Game {
     this.tether = new TetherSystem();
     this.hazards = new HazardManager();
     this.enemies = new EnemyManager();
+    this.collectibles = new CollectibleManager();
     this.health = new HealthSystem(100);
 
     this.activeShip = this.player;
     this.tetheredShip = null;
     this.enemiesDefeated = 0;
+    this.energy = 0;
 
     this.width = 0;
     this.height = 0;
@@ -116,7 +119,13 @@ export class Game {
       this.height,
       this.allShips.map((s) => s.position)
     );
+    this.collectibles.init(
+      this.width,
+      this.height,
+      this.allShips.map((s) => s.position)
+    );
     this.enemiesDefeated = 0;
+    this.energy = 0;
     this._syncUi();
   }
 
@@ -190,6 +199,11 @@ export class Game {
         this.height,
         this.allShips.map((s) => s.position)
       );
+      this.collectibles.init(
+        this.width,
+        this.height,
+        this.allShips.map((s) => s.position)
+      );
       this._initialized = true;
     } else {
       const bounds = { width: this.width, height: this.height };
@@ -198,6 +212,7 @@ export class Game {
       }
       this.hazards.clampToBounds(this.width, this.height);
       this.enemies.clampToBounds(this.width, this.height);
+      this.collectibles.clampToBounds(this.width, this.height);
     }
   }
 
@@ -282,12 +297,27 @@ export class Game {
       ship.clampToBounds(bounds, ship === this.activeShip);
     }
 
+    const collectors = this.tether.connected && this.tetheredShip
+      ? [this.activeShip, this.tetheredShip]
+      : [this.activeShip];
+    const gainedEnergy = this.collectibles.update(dt, bounds, collectors);
+    if (gainedEnergy > 0) {
+      this.energy += gainedEnergy;
+    }
+
     this.input.clearFrameState();
     this._syncUi();
   }
 
   _syncUi() {
-    const { tetherBtn, tetherActions, healthBarFill, healthLabel, gameOverOverlay } = this.ui;
+    const {
+      tetherBtn,
+      tetherActions,
+      healthBarFill,
+      healthLabel,
+      resourceLabel,
+      gameOverOverlay,
+    } = this.ui;
     if (tetherActions) {
       tetherActions.classList.toggle("hidden", !this.tether.connected || this.health.isDead);
     }
@@ -297,6 +327,10 @@ export class Game {
       healthBarFill.style.width = `${pct}%`;
       healthBarFill.className = pct <= 25 ? "critical" : pct <= 50 ? "caution" : "";
       healthLabel.textContent = `HULL ${this.health.currentHealth}%`;
+    }
+
+    if (resourceLabel) {
+      resourceLabel.textContent = `ENERGY ${this.energy}`;
     }
 
     if (gameOverOverlay) {
@@ -334,6 +368,7 @@ export class Game {
 
     renderer.beginFrame("#020308");
     this.background.render(ctx);
+    this.collectibles.render(ctx);
     this.hazards.render(ctx);
     this.enemies.render(ctx);
     this.tether.render(ctx, this.activeShip, nearestCandidate);

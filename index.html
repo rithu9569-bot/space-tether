@@ -11,12 +11,16 @@
     <canvas id="game-canvas"></canvas>
     <div id="hud" aria-live="polite">
       <div class="hud-title">SPACE TETHER</div>
-      <div class="hud-status" id="hud-status">Phase 13 &bull; Initializing...</div>
+      <div class="hud-status" id="hud-status">Phase 14 &bull; Initializing...</div>
       <div id="health-hud">
         <div id="health-bar-track">
           <div id="health-bar-fill"></div>
         </div>
         <span id="health-label">HULL 100%</span>
+      </div>
+      <div id="resource-hud">
+        <span class="resource-dot" aria-hidden="true"></span>
+        <span id="resource-label">ENERGY 0</span>
       </div>
     </div>
     <div id="gameover-overlay" class="hidden" role="dialog" aria-modal="true">

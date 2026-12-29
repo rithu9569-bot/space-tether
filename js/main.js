@@ -14,6 +14,7 @@ const ui = {
   transferBtn: document.getElementById("transfer-btn"),
   healthBarFill: document.getElementById("health-bar-fill"),
   healthLabel: document.getElementById("health-label"),
+  resourceLabel: document.getElementById("resource-label"),
   gameOverOverlay: document.getElementById("gameover-overlay"),
   restartBtn: document.getElementById("restart-btn"),
 };
@@ -53,7 +54,7 @@ function updateHud(dt, fps) {
   const tetherState = metrics.connected
     ? `LEN ${Math.round(metrics.currentLength)}/${Math.round(metrics.maxLength)}m \u2022 TENSION ${Math.round(metrics.tension * 100)}%`
     : "FREE FLIGHT";
-  hudStatus.textContent = `Phase 13 \u2022 ${craftLabel} \u2022 HULL ${game.health.currentHealth}% \u2022 KILLS ${game.enemiesDefeated} \u2022 ${tetherState} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
+  hudStatus.textContent = `Phase 14 \u2022 ${craftLabel} \u2022 ENERGY ${game.energy} \u2022 KILLS ${game.enemiesDefeated} \u2022 ${tetherState} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
 }
 
 const loop = new GameLoop({
