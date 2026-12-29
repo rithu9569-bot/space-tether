@@ -7,6 +7,7 @@ const container = document.getElementById("game-container");
 const canvas = document.getElementById("game-canvas");
 const hudStatus = document.getElementById("hud-status");
 const ui = {
+  tetherControls: document.getElementById("tether-controls"),
   tetherBtn: document.getElementById("tether-btn"),
   tetherActions: document.getElementById("tether-actions"),
   tetherHud: document.getElementById("tether-hud"),
@@ -96,7 +97,7 @@ function updateHud(dt, fps) {
       : game.gameState === "paused"
         ? "PAUSED"
         : `LEVEL ${game.currentLevel}`;
-  hudStatus.textContent = `Phase 24 \u2022 ${stateTag} \u2022 ${craftLabel} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
+  hudStatus.textContent = `v1.0 \u2022 ${stateTag} \u2022 ${craftLabel} \u2022 ${cssWidth}\u00d7${cssHeight} (${Math.round(fps)} FPS)`;
 }
 
 const loop = new GameLoop({

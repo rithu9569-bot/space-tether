@@ -20,6 +20,10 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+.hidden {
+  display: none !important;
+}
+
 #game-container {
   position: relative;
   width: 100vw;

@@ -55,6 +55,7 @@ export class Game {
     this.shakeTimer = 0;
     this.shakeIntensity = 0;
     this._recordedCompletion = false;
+    this._uiThrottleTimer = 0;
 
     this.activeShip = this.player;
     this.tetheredShip = null;
@@ -84,6 +85,7 @@ export class Game {
 
     if (tetherBtn) {
       tetherBtn.addEventListener("click", () => {
+        tetherBtn.blur();
         this._toggleTether();
         this._syncUi();
       });
@@ -139,6 +141,7 @@ export class Game {
 
     if (this.ui.levelBtn) {
       this.ui.levelBtn.addEventListener("click", () => {
+        this.ui.levelBtn.blur();
         this.loadLevel(this.currentLevel === 1 ? 2 : 1);
       });
     }
@@ -165,6 +168,7 @@ export class Game {
 
     if (this.ui.pauseBtn) {
       this.ui.pauseBtn.addEventListener("click", () => {
+        this.ui.pauseBtn.blur();
         this.sound.unlock();
         this.togglePause();
       });
@@ -191,6 +195,7 @@ export class Game {
 
     if (this.ui.musicBtn) {
       this.ui.musicBtn.addEventListener("click", () => {
+        this.ui.musicBtn.blur();
         this.sound.toggleMusic();
         this._syncUi();
       });
@@ -198,6 +203,7 @@ export class Game {
 
     if (this.ui.sfxBtn) {
       this.ui.sfxBtn.addEventListener("click", () => {
+        this.ui.sfxBtn.blur();
         this.sound.unlock();
         this.sound.toggleSfx();
         this._syncUi();
@@ -450,7 +456,6 @@ export class Game {
     if (this.gameState === "menu") {
       this.background.update(dt * 0.45);
       this.input.clearFrameState();
-      this._syncUi();
       return;
     }
 
@@ -659,7 +664,11 @@ export class Game {
     }
 
     this.input.clearFrameState();
-    this._syncUi();
+    this._uiThrottleTimer += dt;
+    if (this._uiThrottleTimer >= 0.1 || this.isMissionEnded) {
+      this._uiThrottleTimer = 0;
+      this._syncUi();
+    }
   }
 
   _formatTime(seconds) {
@@ -722,6 +731,18 @@ export class Game {
     if (pauseBtn) {
       pauseBtn.classList.toggle("hidden", inMenu || ended);
       pauseBtn.textContent = isPaused ? "RESUME (P)" : "PAUSE (P)";
+    }
+    if (levelBtn) {
+      levelBtn.classList.toggle("hidden", inMenu);
+    }
+    if (timerHud) {
+      timerHud.classList.toggle("hidden", inMenu);
+    }
+    if (this.ui.guideBanner) {
+      this.ui.guideBanner.classList.toggle("hidden", inMenu);
+    }
+    if (this.ui.tetherControls) {
+      this.ui.tetherControls.classList.toggle("hidden", inMenu || ended);
     }
     if (musicBtn) {
       musicBtn.textContent = this.sound.musicEnabled ? "MUSIC: ON" : "MUSIC: OFF";
