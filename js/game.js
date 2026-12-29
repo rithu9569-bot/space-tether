@@ -6,6 +6,7 @@ import { HazardManager } from "./hazards.js";
 import { HealthSystem } from "./health.js";
 import { Level1Guide } from "./level1.js";
 import { Level2Guide } from "./level2.js";
+import { LEVEL_METADATA, ProgressionSystem } from "./progression.js";
 import { ScoreSystem } from "./score.js";
 import { Spaceship } from "./spaceship.js";
 import { SwitchManager } from "./switches.js";
@@ -43,9 +44,11 @@ export class Game {
     this.switches = new SwitchManager();
     this.health = new HealthSystem(100);
     this.score = new ScoreSystem();
+    this.progression = new ProgressionSystem();
     this.level1 = new Level1Guide();
     this.level2 = new Level2Guide();
     this.currentLevel = 1;
+    this._recordedCompletion = false;
 
     this.activeShip = this.player;
     this.tetheredShip = null;
@@ -140,6 +143,7 @@ export class Game {
 
   loadLevel(levelNumber) {
     this.currentLevel = levelNumber === 2 ? 2 : 1;
+    this.progression.startTransition();
     this.resetMission();
   }
 
@@ -200,6 +204,7 @@ export class Game {
     this.score.reset();
     this.level1.reset(this.player.position);
     this.level2.reset();
+    this._recordedCompletion = false;
     this._syncUi();
   }
 
@@ -321,6 +326,7 @@ export class Game {
   update(dt) {
     const bounds = { width: this.width, height: this.height };
     this.elapsed += dt;
+    this.progression.updateTransition(dt);
 
     if (this.isMissionEnded) {
       this.background.update(dt * 0.3);
@@ -466,6 +472,10 @@ export class Game {
         this.activeShip.position.y,
         guideEvent.allCompleted ? "#34d399" : "#a78bfa"
       );
+      if (guideEvent.allCompleted && !this._recordedCompletion) {
+        this._recordedCompletion = true;
+        this.progression.recordLevelCompletion(this.currentLevel, this.score.score);
+      }
     }
 
     this.input.clearFrameState();
@@ -496,6 +506,10 @@ export class Game {
       gameOverTitle,
       gameOverSubtitle,
       gameOverScore,
+      progressionSummary,
+      transitionOverlay,
+      transitionTitle,
+      transitionSubtitle,
       nextLevelBtn,
       continueBtn,
       restartBtn,
@@ -505,7 +519,18 @@ export class Game {
     const ended = this.isMissionEnded;
 
     if (levelBtn) {
-      levelBtn.textContent = `STAGE: LEVEL ${this.currentLevel}`;
+      const doneMark = this.progression.isLevelCompleted(this.currentLevel) ? " \u2713" : "";
+      levelBtn.textContent = `STAGE: LEVEL ${this.currentLevel}${doneMark}`;
+    }
+
+    if (transitionOverlay && transitionTitle && transitionSubtitle) {
+      const showTrans = this.progression.isTransitioning() && !ended;
+      transitionOverlay.classList.toggle("hidden", !showTrans);
+      if (showTrans) {
+        const meta = LEVEL_METADATA[this.currentLevel];
+        transitionTitle.textContent = meta.name;
+        transitionSubtitle.textContent = meta.subtitle;
+      }
     }
 
     if (tetherActions) {
@@ -600,6 +625,9 @@ export class Game {
 
     if (gameOverScore) {
       gameOverScore.textContent = `SCORE ${this.score.score} \u2022 ENERGY ${this.energy} \u2022 BEST ${this.score.highScore}`;
+    }
+    if (progressionSummary) {
+      progressionSummary.textContent = this.progression.getSummaryText();
     }
 
     const { guideBanner, guideTitle, guideHint } = this.ui;

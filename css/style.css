@@ -309,6 +309,50 @@ body {
   color: #7dd3fc;
 }
 
+#progression-summary {
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #a7f3d0;
+}
+
+#transition-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 9;
+}
+
+#transition-overlay.hidden {
+  display: none;
+}
+
+.transition-card {
+  padding: 18px 28px;
+  border-radius: 14px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(10px);
+  text-align: center;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
+#transition-title {
+  font-size: clamp(1rem, 2.6vw, 1.35rem);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #7dd3fc;
+}
+
+#transition-subtitle {
+  margin-top: 6px;
+  font-size: clamp(0.75rem, 1.7vw, 0.88rem);
+  color: #cbd5e1;
+}
+
 #gameover-overlay {
   position: absolute;
   inset: 0;

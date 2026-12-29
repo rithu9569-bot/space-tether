@@ -11,7 +11,7 @@
     <canvas id="game-canvas"></canvas>
     <div id="hud" aria-live="polite">
       <div class="hud-title">SPACE TETHER</div>
-      <div class="hud-status" id="hud-status">Phase 21 &bull; LEVEL 1 &bull; Initializing...</div>
+      <div class="hud-status" id="hud-status">Phase 22 &bull; LEVEL 1 &bull; Initializing...</div>
       <div id="health-hud">
         <div id="health-bar-track">
           <div id="health-bar-fill"></div>
@@ -38,11 +38,18 @@
       <div id="highscore-value">BEST 0</div>
       <button id="level-btn" type="button">STAGE: LEVEL 1</button>
     </div>
+    <div id="transition-overlay" class="hidden" aria-live="polite">
+      <div class="transition-card">
+        <div id="transition-title">SECTOR 01 &bull; TRAINING ORBIT</div>
+        <div id="transition-subtitle">Learn movement, tethering, and ship-to-ship transfer.</div>
+      </div>
+    </div>
     <div id="gameover-overlay" class="hidden" role="dialog" aria-modal="true">
       <div class="gameover-card">
         <h2 id="gameover-title">HULL BREACHED</h2>
         <p id="gameover-subtitle">Your spacecraft sustained critical damage.</p>
         <div id="gameover-score">SCORE 0 &bull; BEST 0</div>
+        <div id="progression-summary">CLEARED 0/2 &bull; L1 BEST 0 &bull; L2 BEST 0</div>
         <div class="gameover-actions">
           <button id="next-level-btn" class="hidden" type="button">NEXT: LEVEL 2</button>
           <button id="continue-btn" class="hidden" type="button">CONTINUE FREE FLIGHT</button>
