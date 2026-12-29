@@ -37,7 +37,7 @@ function updateHud(dt, fps) {
   hudTimer = 0;
 
   const { cssWidth, cssHeight, dpr, scale } = currentViewport;
-  hudStatus.textContent = `Phase 4 \u2022 ${cssWidth}\u00d7${cssHeight} @${dpr}x (${scale.toFixed(2)}x) \u2022 ${Math.round(fps)} FPS`;
+  hudStatus.textContent = `Phase 5 \u2022 ${cssWidth}\u00d7${cssHeight} @${dpr}x (${scale.toFixed(2)}x) \u2022 ${Math.round(fps)} FPS`;
 }
 
 const loop = new GameLoop({

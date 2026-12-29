@@ -7,11 +7,11 @@ export class Spaceship {
     this.angle = -Math.PI * 0.5; // Facing up
     this.targetAngle = this.angle;
 
-    this.radius = 22;
-    this.thrustPower = 620;
-    this.maxSpeed = 420;
-    this.damping = 0.985;
-    this.turnSpeed = 10;
+    this.radius = 24;
+    this.thrustPower = 1150;
+    this.maxSpeed = 390;
+    this.drag = 2.6;
+    this.turnSpeed = 12;
 
     this.thrustLevel = 0;
     this.animTime = 0;
@@ -25,44 +25,31 @@ export class Spaceship {
   update(dt, input, bounds) {
     this.animTime += dt;
 
-    let moveX = 0;
-    let moveY = 0;
-
-    if (input) {
-      if (input.isPressed("KeyW") || input.isPressed("ArrowUp")) moveY -= 1;
-      if (input.isPressed("KeyS") || input.isPressed("ArrowDown")) moveY += 1;
-      if (input.isPressed("KeyA") || input.isPressed("ArrowLeft")) moveX -= 1;
-      if (input.isPressed("KeyD") || input.isPressed("ArrowRight")) moveX += 1;
-
-      if (moveX === 0 && moveY === 0 && input.pointer.down) {
-        const dx = input.pointer.worldX - this.position.x;
-        const dy = input.pointer.worldY - this.position.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist > 14) {
-          moveX = dx / dist;
-          moveY = dy / dist;
-        }
-      }
-    }
-
-    const inputMag = Math.hypot(moveX, moveY);
-    const isThrusting = inputMag > 0.01;
+    const move = input ? input.getMovementVector(this.position) : { x: 0, y: 0, active: false };
+    const moveMag = Math.hypot(move.x, move.y);
+    const isThrusting = move.active && moveMag > 0.01;
 
     if (isThrusting) {
-      const nx = moveX / inputMag;
-      const ny = moveY / inputMag;
-      this.velocity.x += nx * this.thrustPower * dt;
-      this.velocity.y += ny * this.thrustPower * dt;
-      this.targetAngle = Math.atan2(ny, nx);
-    } else if (input && (input.pointer.worldX !== 0 || input.pointer.worldY !== 0)) {
+      this.velocity.x += move.x * this.thrustPower * dt;
+      this.velocity.y += move.y * this.thrustPower * dt;
+      this.targetAngle = Math.atan2(move.y, move.x);
+    } else if (
+      input &&
+      input.pointer.pointerType !== "touch" &&
+      (input.pointer.worldX !== 0 || input.pointer.worldY !== 0)
+    ) {
       const dx = input.pointer.worldX - this.position.x;
       const dy = input.pointer.worldY - this.position.y;
-      if (Math.hypot(dx, dy) > 8) {
+      if (Math.hypot(dx, dy) > 12) {
         this.targetAngle = Math.atan2(dy, dx);
       }
     }
 
-    // Clamp max speed and apply subtle space drag
+    // Frame-rate independent exponential drag and speed clamping
+    const dragFactor = Math.exp(-this.drag * dt);
+    this.velocity.x *= dragFactor;
+    this.velocity.y *= dragFactor;
+
     const speed = Math.hypot(this.velocity.x, this.velocity.y);
     if (speed > this.maxSpeed) {
       const scale = this.maxSpeed / speed;
@@ -70,37 +57,38 @@ export class Spaceship {
       this.velocity.y *= scale;
     }
 
-    const frameDamping = Math.pow(this.damping, dt * 60);
-    this.velocity.x *= frameDamping;
-    this.velocity.y *= frameDamping;
-
     this.position.x += this.velocity.x * dt;
     this.position.y += this.velocity.y * dt;
 
-    // Keep ship within logical screen bounds
+    // Smooth edge-sliding boundary enforcement
     if (bounds) {
-      const pad = this.radius + 8;
-      if (this.position.x < pad) {
-        this.position.x = pad;
-        this.velocity.x = Math.max(0, this.velocity.x * -0.3);
-      } else if (this.position.x > bounds.width - pad) {
-        this.position.x = bounds.width - pad;
-        this.velocity.x = Math.min(0, this.velocity.x * -0.3);
+      const pad = this.radius + 10;
+      const minX = pad;
+      const maxX = Math.max(pad, bounds.width - pad);
+      const minY = pad;
+      const maxY = Math.max(pad, bounds.height - pad);
+
+      if (this.position.x < minX) {
+        this.position.x = minX;
+        if (this.velocity.x < 0) this.velocity.x = 0;
+      } else if (this.position.x > maxX) {
+        this.position.x = maxX;
+        if (this.velocity.x > 0) this.velocity.x = 0;
       }
 
-      if (this.position.y < pad) {
-        this.position.y = pad;
-        this.velocity.y = Math.max(0, this.velocity.y * -0.3);
-      } else if (this.position.y > bounds.height - pad) {
-        this.position.y = bounds.height - pad;
-        this.velocity.y = Math.min(0, this.velocity.y * -0.3);
+      if (this.position.y < minY) {
+        this.position.y = minY;
+        if (this.velocity.y < 0) this.velocity.y = 0;
+      } else if (this.position.y > maxY) {
+        this.position.y = maxY;
+        if (this.velocity.y > 0) this.velocity.y = 0;
       }
     }
 
     // Smooth rotation and thrust animation state
     this.angle = lerpAngle(this.angle, this.targetAngle, clamp(this.turnSpeed * dt, 0, 1));
-    const targetThrust = isThrusting ? 1 : 0.15;
-    this.thrustLevel = lerp(this.thrustLevel, targetThrust, clamp(12 * dt, 0, 1));
+    const targetThrust = isThrusting ? clamp(moveMag, 0.35, 1) : 0.14;
+    this.thrustLevel = lerp(this.thrustLevel, targetThrust, clamp(14 * dt, 0, 1));
   }
 
   render(ctx) {
