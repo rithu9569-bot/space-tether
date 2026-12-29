@@ -1,9 +1,10 @@
 import { AllyShip } from "./allyShip.js";
 import { SpaceBackground } from "./background.js";
 import { HazardManager } from "./hazards.js";
+import { HealthSystem } from "./health.js";
 import { Spaceship } from "./spaceship.js";
 import { TetherSystem } from "./tether.js";
-import { clamp, distance } from "./utils.js";
+import { distance } from "./utils.js";
 
 const CONNECTION_POINT_SPECS = [
   { id: "SHUTTLE-01", nx: 0.64, ny: 0.38, accentColor: "#fbbf24", glowRgb: "251, 191, 36", vx: 14, vy: -10 },
@@ -24,14 +25,10 @@ export class Game {
     this.allShips = [this.player, ...this.connectionShips];
     this.tether = new TetherSystem();
     this.hazards = new HazardManager();
+    this.health = new HealthSystem(100);
 
     this.activeShip = this.player;
     this.tetheredShip = null;
-
-    this.hull = 100;
-    this.hitCount = 0;
-    this.hitFlashTimer = 0;
-    this.hitCooldown = 0;
 
     this.width = 0;
     this.height = 0;
@@ -83,6 +80,35 @@ export class Game {
         }
       });
     }
+
+    if (this.ui.restartBtn) {
+      this.ui.restartBtn.addEventListener("click", () => this.resetMission());
+    }
+  }
+
+  resetMission() {
+    this.tether.detach();
+    this.tetheredShip = null;
+    this.activeShip = this.player;
+    this.health.reset();
+
+    this.player.velocity.x = 0;
+    this.player.velocity.y = 0;
+    this.player.setPosition(this.width * 0.46, this.height * 0.54);
+
+    this.connectionShips.forEach((ship, index) => {
+      const spec = CONNECTION_POINT_SPECS[index];
+      ship.velocity.x = spec.vx;
+      ship.velocity.y = spec.vy;
+      ship.setPosition(this.width * spec.nx, this.height * spec.ny);
+    });
+
+    this.hazards.init(
+      this.width,
+      this.height,
+      this.allShips.map((s) => s.position)
+    );
+    this._syncUi();
   }
 
   _bindCanvasTap() {
@@ -163,6 +189,17 @@ export class Game {
   update(dt) {
     const bounds = { width: this.width, height: this.height };
 
+    if (this.health.isDead) {
+      this.background.update(dt * 0.3);
+      this.health.update(dt);
+      if (this.input.consumeJustPressed("KeyR") || this.input.consumeJustPressed("Enter")) {
+        this.resetMission();
+      }
+      this.input.clearFrameState();
+      this._syncUi();
+      return;
+    }
+
     if (this.input.consumeJustPressed("Space") || this.input.consumeJustPressed("KeyE")) {
       this._toggleTether();
     }
@@ -184,9 +221,7 @@ export class Game {
 
     this.background.update(dt);
     this.hazards.update(dt, bounds);
-
-    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
-    if (this.hitCooldown > 0) this.hitCooldown = Math.max(0, this.hitCooldown - dt);
+    this.health.update(dt);
 
     const activeInput = this.tether.transferring ? null : this.input;
     this.player.update(dt, this.activeShip === this.player ? activeInput : null, bounds);
@@ -206,14 +241,8 @@ export class Game {
 
     // Check collisions between active (and tethered) spacecraft and hazards
     const collision = this.hazards.resolveShipCollision(this.activeShip);
-    if (collision && this.hitCooldown <= 0) {
-      this.hitCount += 1;
-      this.hull = Math.max(0, this.hull - collision.damage);
-      if (this.hull === 0) {
-        this.hull = 100;
-      }
-      this.hitFlashTimer = 0.4;
-      this.hitCooldown = 0.55;
+    if (collision) {
+      this.health.takeDamage(collision.damage, collision.contactX, collision.contactY);
     }
 
     if (this.tether.connected && this.tetheredShip) {
@@ -229,12 +258,28 @@ export class Game {
   }
 
   _syncUi() {
-    const { tetherBtn, tetherActions } = this.ui;
+    const { tetherBtn, tetherActions, healthBarFill, healthLabel, gameOverOverlay } = this.ui;
     if (tetherActions) {
-      tetherActions.classList.toggle("hidden", !this.tether.connected);
+      tetherActions.classList.toggle("hidden", !this.tether.connected || this.health.isDead);
+    }
+
+    if (healthBarFill && healthLabel) {
+      const pct = Math.round(this.health.ratio * 100);
+      healthBarFill.style.width = `${pct}%`;
+      healthBarFill.className = pct <= 25 ? "critical" : pct <= 50 ? "caution" : "";
+      healthLabel.textContent = `HULL ${this.health.currentHealth}%`;
+    }
+
+    if (gameOverOverlay) {
+      gameOverOverlay.classList.toggle("hidden", !this.health.isDead);
     }
 
     if (!tetherBtn) return;
+    if (this.health.isDead) {
+      tetherBtn.disabled = true;
+      tetherBtn.className = "";
+      return;
+    }
     if (this.tether.connected && this.tetheredShip) {
       tetherBtn.disabled = false;
       tetherBtn.className = "connected";
@@ -272,27 +317,8 @@ export class Game {
     }
 
     this.player.render(ctx, this.activeShip === this.player);
-    this._renderImpactFlash(ctx);
+    this.health.renderOverlay(ctx, this.width, this.height, this.activeShip);
     this._renderTouchJoystick(ctx);
-  }
-
-  _renderImpactFlash(ctx) {
-    if (this.hitFlashTimer <= 0) return;
-    const alpha = clamp(this.hitFlashTimer / 0.4, 0, 1);
-
-    ctx.save();
-    ctx.strokeStyle = `rgba(251, 113, 133, ${alpha * 0.9})`;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(
-      this.activeShip.position.x,
-      this.activeShip.position.y,
-      this.activeShip.radius + 14 + (1 - alpha) * 14,
-      0,
-      Math.PI * 2
-    );
-    ctx.stroke();
-    ctx.restore();
   }
 
   _renderTouchJoystick(ctx) {
